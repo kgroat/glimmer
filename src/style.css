@@ -1,0 +1,747 @@
+@font-face {
+  font-family: "Micro 5";
+  src: url("@fontsource/micro-5/files/micro-5-latin-400-normal.woff2") format("woff2");
+  font-display: block;
+}
+
+:root {
+  /* The world is grey. */
+  --night: #0d0d0f;
+  --text: #e6e6e6;
+  --muted: #8a8a8f;
+  --dim: #3a3a40;
+  /* Only magic has color. */
+  --magic-deep: #2b1250;
+  --magic-glow: #6b3fc8;
+  --magic-bright: #ffd23f;
+
+  /* Micro 5 is drawn on an 11 pixel grid, so whole multiples of 11 stay sharp. */
+  --text-scale: 3;
+  --size: calc(11px * var(--text-scale));
+  --size-small: calc(11px * (var(--text-scale) - 1));
+  --sprite: 3px;
+  --glyph: 2px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--night);
+  color: var(--text);
+  font:
+    var(--size) / 1.15 "Micro 5",
+    monospace;
+  -webkit-font-smoothing: none;
+  -webkit-text-size-adjust: none;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+p {
+  margin: 0;
+}
+
+main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: min(100%, 672px);
+  margin: 0 auto;
+  padding: 12px max(16px, env(safe-area-inset-right)) 20px max(16px, env(safe-area-inset-left));
+  transition: opacity 1.2s;
+}
+
+.small {
+  font-size: var(--size-small);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Everything new fades in, a few steps at a time. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+.panel,
+.actions > button,
+.row,
+.line.new {
+  animation: arrive 1.4s steps(7);
+}
+
+/* --- buttons --- */
+
+button {
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.small {
+  font-size: var(--size-small);
+}
+
+/*
+ * The second value keeps screen readers from saying "bracket". Browsers that don't know it drop the
+ * whole line, so the plain version comes first.
+ */
+button:not(.crystal, .pick)::before {
+  content: "[";
+  content: "[" / "";
+}
+
+button:not(.crystal, .pick)::after {
+  content: "]";
+  content: "]" / "";
+}
+
+button:hover:not(:disabled) {
+  background: #ffffff14;
+}
+
+button:active:not(:disabled) {
+  background: #ffffff2b;
+}
+
+button:disabled {
+  color: #6d6d74;
+  cursor: default;
+}
+
+button.quiet {
+  color: var(--muted);
+}
+
+button.magic:not(:disabled) {
+  color: var(--magic-bright);
+}
+
+:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+}
+
+/* --- the top of the page --- */
+
+/* Always takes up its space, and stays in sight while the player scrolls down to spend it. */
+.counter {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  align-items: baseline;
+  min-height: calc(var(--size) * 1.9);
+  padding: 10px 0;
+}
+
+.counter.shown {
+  background: var(--night);
+}
+
+.counter > * {
+  animation: arrive 1.4s steps(7);
+}
+
+.counter.awake .amount {
+  color: var(--magic-bright);
+}
+
+/* A fixed height, so the buttons under it never move while someone is clicking. */
+.feed {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: min(calc(var(--size) * 8.2), 44svh);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.line {
+  flex: none;
+  color: #6d6d74;
+}
+
+.line:nth-last-child(-n + 3) {
+  color: var(--muted);
+}
+
+.line:last-child {
+  color: var(--text);
+}
+
+.star {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  min-height: 34px;
+}
+
+/* The star's words are always yellow, however old they are. */
+.star,
+.line.star:nth-last-child(-n + 3) {
+  color: var(--magic-bright);
+}
+
+.line.star {
+  color: #a88a2a;
+}
+
+.word {
+  display: inline-flex;
+  align-items: center;
+}
+
+.glimpse {
+  position: absolute;
+  display: flex;
+  gap: 18px;
+  margin-top: 10px;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes flicker {
+  0%,
+  22%,
+  48%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  34%,
+  40%,
+  62%,
+  80% {
+    opacity: 1;
+  }
+}
+
+.glimpse.seen {
+  animation: flicker 1.1s steps(1);
+}
+
+/* --- pixels --- */
+
+.sprite,
+.glyph {
+  display: block;
+  flex: none;
+}
+
+.sprite {
+  width: calc(var(--w) * var(--sprite));
+  height: calc(var(--h) * var(--sprite));
+  --edge: #26262b;
+  --lit: #5a5a62;
+  --body: #46464d;
+  --shade: #34343a;
+  --core: #4d4d55;
+}
+
+.px-o {
+  fill: var(--edge);
+}
+.px-h {
+  fill: var(--lit);
+}
+.px-b {
+  fill: var(--body);
+}
+.px-s {
+  fill: var(--shade);
+}
+.px-c {
+  fill: var(--core);
+}
+
+.muddy .sprite {
+  --edge: #1f1f22;
+  --lit: #45454a;
+  --body: #333337;
+  --shade: #28282c;
+}
+
+.awake .sprite {
+  --edge: #1d0b38;
+  --lit: #5a34ab;
+  --body: #3a1a6e;
+  --shade: var(--magic-deep);
+  --core: #c79a2b;
+}
+
+.awake.deep .sprite {
+  --lit: var(--magic-glow);
+  --body: #46208a;
+  --core: var(--magic-bright);
+}
+
+.awake.deepest .sprite {
+  --edge: #37176b;
+  --lit: #8a5fe0;
+  --body: #5a2fb0;
+  --shade: #3d1a78;
+  --core: #ffe07a;
+}
+
+.glyph {
+  width: calc(var(--w) * var(--glyph));
+  height: calc(var(--h) * var(--glyph));
+  fill: currentColor;
+}
+
+/* --- the stones --- */
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 6px;
+  margin: 18px 0 6px;
+}
+
+/* Alone, the first stone has room to be looked at. */
+.row.alone {
+  --sprite: 6px;
+  --glyph: 4px;
+}
+
+.row.alone .crystal {
+  width: 112px;
+}
+
+.crystal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 76px;
+  padding: 8px 0 8px;
+  color: var(--magic-bright);
+}
+
+button.crystal {
+  touch-action: none;
+  cursor: grab;
+}
+
+.marks {
+  display: flex;
+  gap: 6px;
+  min-height: calc(15 * var(--glyph));
+}
+
+.crystal:not(.awake) .marks {
+  opacity: 0.75;
+}
+
+.crystal.selected::after {
+  content: "";
+  position: absolute;
+  inset: auto 14px 0;
+  height: 3px;
+  background: var(--text);
+}
+
+.crystal.in-verse {
+  background: #2b125080;
+}
+
+.crystal.dragging {
+  z-index: 2;
+  cursor: grabbing;
+  opacity: 0.85;
+}
+
+.crystal.target {
+  box-shadow: inset 0 0 0 3px var(--magic-glow);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- panels --- */
+
+.panel {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 3px solid #232327;
+}
+
+.panel .actions {
+  margin-top: 4px;
+}
+
+/* Settings wait at the very bottom of the page. */
+footer.panel {
+  margin-top: auto;
+  padding-top: 48px;
+  border: 0;
+}
+
+.phrase {
+  min-height: 34px;
+}
+
+.carving {
+  margin-top: 12px;
+}
+
+.picks,
+.slots,
+.melody {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rune {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 46px;
+  color: var(--magic-bright);
+}
+
+.rune-name {
+  color: var(--muted);
+  font-size: var(--size-small);
+  line-height: 1;
+}
+
+.pick {
+  padding: 8px 6px 4px;
+  background: #2b125080;
+}
+
+.pick:hover:not(:disabled) {
+  background: var(--magic-deep);
+}
+
+.slots {
+  margin: 10px 0;
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--dim);
+  color: var(--magic-bright);
+}
+
+/* Room for the longest hint, so the button under it stays put. */
+.preview {
+  min-height: calc(var(--size-small) * 2.3);
+}
+
+.melody {
+  margin: 10px 0;
+}
+
+.melody .rune {
+  opacity: 0.45;
+}
+
+.melody .rune.played {
+  opacity: 1;
+}
+
+.pages {
+  margin-top: 8px;
+}
+
+.heading {
+  margin: 14px 0 6px;
+}
+
+.entry {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.entry .marks {
+  flex: none;
+  min-width: 68px;
+  color: var(--magic-bright);
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  margin: 14px 0 6px;
+  padding: 8px;
+  border: 3px solid var(--dim);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--size-small);
+  resize: vertical;
+}
+
+textarea::placeholder {
+  color: #6d6d74;
+}
+
+.volume {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 420px;
+  min-height: 40px;
+}
+
+.volume input {
+  flex: 0 1 200px;
+  accent-color: var(--muted);
+}
+
+/* --- the sky --- */
+
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    #2b1250 0 12%,
+    #251046 0 24%,
+    #1f0e3a 0 36%,
+    #190d2d 0 50%,
+    #130d1f 0 66%,
+    var(--night) 0
+  );
+  opacity: 0;
+}
+
+.sky.risen {
+  opacity: 1;
+  transition: opacity 3s steps(12);
+}
+
+.sky i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+}
+
+.distant {
+  background: #4b2f86;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  88%,
+  100% {
+    opacity: 1;
+  }
+  92%,
+  96% {
+    opacity: 0.45;
+  }
+}
+
+/* A plus sign made of pixels, bigger the brighter the verse was sung. */
+.sky .risen-star {
+  --star: 4px;
+  width: var(--star);
+  height: var(--star);
+  margin: calc(var(--star) / -2);
+  background: var(--magic-bright);
+  box-shadow:
+    var(--star) 0 var(--magic-bright),
+    calc(var(--star) * -1) 0 var(--magic-bright),
+    0 var(--star) var(--magic-bright),
+    0 calc(var(--star) * -1) var(--magic-bright);
+  animation:
+    appear 1.6s steps(6) calc(var(--order) * 0.35s) backwards,
+    twinkle 7s steps(1) calc(3s + var(--order) * 1.3s) infinite;
+}
+
+.sky .level-1 {
+  --star: 3px;
+}
+.sky .level-3 {
+  --star: 5px;
+}
+.sky .level-4 {
+  --star: 6px;
+}
+.sky .level-5 {
+  --star: 8px;
+}
+
+/* Between verses there's nothing to press, so the words move down and leave the sky alone. */
+.resting main {
+  padding-top: 32svh;
+}
+
+.resting .counter {
+  display: none;
+}
+
+.resting .feed {
+  height: auto;
+}
+
+/* --- singing --- */
+
+.in-scene main,
+.in-scene .dev {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding: 16px;
+  transition: opacity 2.2s;
+}
+
+.stage.done {
+  opacity: 0;
+}
+
+.stage .row {
+  justify-content: center;
+  animation: none;
+}
+
+.stage .crystal .sprite {
+  filter: brightness(0.55);
+  transition: filter 0.5s steps(4);
+}
+
+.stage .crystal.singing .sprite {
+  filter: brightness(1.5);
+}
+
+.stage .crystal .marks {
+  transition: opacity 2s steps(8);
+}
+
+.stage .rising .marks,
+.stage .asleep .marks {
+  opacity: 0;
+}
+
+.stage .rising {
+  transition: opacity 1.6s steps(8);
+}
+
+.stage .rising.gone {
+  opacity: 0;
+}
+
+/* The first stone goes back to being a stone. */
+.stage .crystal.asleep .sprite {
+  filter: grayscale(1) brightness(0.6);
+  transition: filter 4s steps(12);
+}
+
+.caption {
+  min-height: calc(var(--size) * 2.4);
+  max-width: 620px;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.6s steps(6);
+}
+
+.caption.shown {
+  opacity: 1;
+}
+
+/* --- less motion --- */
+
+.calm *,
+.calm *::before,
+.calm *::after {
+  animation-duration: 0.01s !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+}
+
+/* The first message still has to be seen. It holds still instead of flickering. */
+.calm .glimpse.seen {
+  opacity: 1;
+  animation: none !important;
+}
+
+/* --- developer panel --- */
+
+.dev {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 10;
+  max-width: 340px;
+  padding: 8px;
+  border: 1px solid var(--dim);
+  background: var(--night);
+  font: 13px / 1.4 monospace;
+}
+
+/* Room to scroll the page out from under it. */
+body:has(.dev) main {
+  padding-bottom: 260px;
+}
+
+.dev div {
+  display: flex;
+  flex-wrap: wrap;
+}

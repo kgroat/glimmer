@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { Bot } from "../src/dev/bot.ts";
+import { Game } from "../src/engine/game.ts";
+import { deserialize, fromText, SAVE_VERSION, serialize, toText } from "../src/engine/save.ts";
+import { newGame } from "../src/engine/state.ts";
+
+describe("saves", () => {
+  it("come back exactly as they were, even as text", () => {
+    const game = new Game(newGame());
+    new Bot(game).playUntil((other) => other.state.finds >= 5);
+    game.state.margins[1] = "naïve note, with ✶ in it";
+    const text = toText(serialize(game.state, 1_234));
+    expect(deserialize(fromText(text))).toEqual({ state: game.state, savedAt: 1_234 });
+  });
+
+  it.each(["", "null", "{}", "[]", '{"game":"other","version":1,"state":{}}'])(
+    "refuse something that isn't one: %j",
+    (json) => expect(() => deserialize(json)).toThrow(),
+  );
+
+  it("refuse one from a newer version of the game", () => {
+    const json = JSON.stringify({ game: "glimmer", version: SAVE_VERSION + 1, state: newGame() });
+    expect(() => deserialize(json)).toThrow(/newer/);
+  });
+});
