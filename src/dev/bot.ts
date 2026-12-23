@@ -1,4 +1,5 @@
 import { phraseKey, type RuneId } from "../content/runes.ts";
+import { TUNING } from "../content/tuning.ts";
 import { type Game, isBlank, isDormant } from "../engine/game.ts";
 
 export interface BotStyle {
@@ -8,10 +9,13 @@ export interface BotStyle {
   readonly attention: number;
   /** Seconds between looking at the page and buying things. */
   readonly checkEvery: number;
+  /** Polishes once for every pulse, instead of as fast as possible. */
+  readonly inTime?: boolean;
 }
 
 export const STYLES = {
   active: { clicks: 4, attention: 0.6, checkEvery: 4 },
+  musical: { clicks: 4, attention: 0.6, checkEvery: 4, inTime: true },
   casual: { clicks: 3, attention: 0.25, checkEvery: 15 },
   idle: { clicks: 2, attention: 0.05, checkEvery: 60 },
 } as const satisfies Record<string, BotStyle>;
@@ -43,19 +47,29 @@ export class Bot {
   }
 
   #step(): void {
-    const { clicks, attention, checkEvery } = this.#style;
+    const { clicks, attention, checkEvery, inTime } = this.#style;
     const game = this.#game;
     game.update(STEP_MS);
 
     // Early on there's nothing to do but polish. Later it's a burst here and there.
     const busy = !game.has("riverbed") || game.selected.grime > 0;
-    this.#polishes += (clicks * (busy ? 1 : attention) * STEP_MS) / 1_000;
-    for (; this.#polishes >= 1; this.#polishes--) game.polish();
+    if (inTime && game.has("traced")) {
+      if (busy || game.state.beats % 10 < attention * 10) this.#keepTime();
+    } else {
+      this.#polishes += (clicks * (busy ? 1 : attention) * STEP_MS) / 1_000;
+      for (; this.#polishes >= 1; this.#polishes--) game.polish();
+    }
 
     this.#sinceCheck += STEP_MS;
     if (this.#sinceCheck < checkEvery * 1_000 && !busy) return;
     this.#sinceCheck = 0;
     this.#act();
+  }
+
+  #keepTime(): void {
+    const { state, beatMs } = this.#game;
+    const isNew = state.keptBeat < state.beats;
+    if (isNew && state.beatPhase <= beatMs * TUNING.inTime) this.#game.polish();
   }
 
   #act(): void {

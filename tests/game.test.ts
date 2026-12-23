@@ -47,7 +47,7 @@ describe("the opening", () => {
     const game = new Game(newGame());
     polish(game, 60);
     game.trace(STONE_ID);
-    beats(game, 99);
+    beats(game, TUNING.studyBeats["kel"]! - 1);
     expect(game.state.known).toEqual([]);
     beats(game, 1);
     expect(game.state.known).toEqual(["kel"]);
@@ -82,6 +82,82 @@ describe("the pulse", () => {
     week.update(7 * 24 * 3_600_000);
     expect(week.state.glimmer).toBe(hour.state.glimmer);
     expect(week.state.playedMs).toBe(TUNING.awayCapMs);
+  });
+});
+
+describe("polishing in time", () => {
+  /** One polish on each pulse, `offset` of a beat late (or early, if it's negative). */
+  const keepTime = (game: Game, count: number, offset = 0) => {
+    game.update(game.beatMs * (1 + offset) - game.state.beatPhase);
+    for (let i = 0; i < count; i++) {
+      game.polish();
+      game.update(game.beatMs);
+    }
+  };
+
+  it.each([0, 0.2, -0.2])("builds a hum that makes each stroke worth more: %d", (offset) => {
+    const { game, events } = lateGame("kel");
+    game.state.finds = 0;
+    keepTime(game, 8, offset);
+    const hums = events.flatMap((event) => (event.type === "kept" ? [event.hum] : []));
+    expect(hums).toEqual([1, 2, 3, 4, 5, 6, 6, 6]);
+  });
+
+  it("pays for the hum, on top of what the stones give", () => {
+    const { game } = lateGame("kel");
+    game.state.finds = 0;
+    keepTime(game, 3);
+    const before = game.state.glimmer;
+    game.polish();
+    expect(game.state.glimmer - before).toBe(4);
+    game.polish();
+    expect(game.state.glimmer - before).toBe(5);
+  });
+
+  it("gets louder with the snail shell", () => {
+    const { game } = lateGame("kel");
+    game.state.finds = 3;
+    keepTime(game, 12);
+    expect(game.state.hum).toBe(9);
+  });
+
+  it("isn't something holding the button down can do", () => {
+    const { game } = lateGame("kel");
+    game.state.finds = 0;
+    let loudest = 0;
+    for (let ms = 0; ms < 60_000; ms += 180) {
+      game.polish();
+      loudest = Math.max(loudest, game.state.hum);
+      game.update(180);
+    }
+    expect(loudest).toBe(1);
+  });
+
+  it("fades a step at a time when the player stops", () => {
+    const { game } = lateGame("kel");
+    game.state.finds = 0;
+    keepTime(game, 6);
+    const { hum } = game.state;
+    beats(game, 3);
+    expect(game.state.hum).toBe(hum - 3);
+    beats(game, 10);
+    expect(game.state.hum).toBe(0);
+  });
+
+  it("teaches kel sooner, and gets the star's attention first", () => {
+    const patient = new Game(newGame());
+    const musical = new Game(newGame());
+    for (const game of [patient, musical]) {
+      polish(game, 60);
+      game.trace(STONE_ID);
+    }
+    beats(patient, 30);
+    keepTime(musical, 30);
+    expect(patient.state.known).toEqual([]);
+    expect(musical.state.known).toEqual(["kel"]);
+    expect(musical.has("again")).toBe(true);
+    expect(musical.state.seen["again"]).toBeLessThan(musical.state.seen["learned:kel"]!);
+    expect(musical.has("keep-time")).toBe(false);
   });
 });
 

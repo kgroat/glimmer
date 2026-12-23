@@ -16,16 +16,21 @@ function seeded(seed: number): () => number {
 
 const minutes = (ms: number) => (ms / 60_000).toFixed(1).padStart(6);
 
-const MOMENTS: [name: string, done: (game: Game) => boolean][] = [
+type Moment = [name: string, done: (game: Game) => boolean];
+
+const MOMENTS: Moment[] = [
   ["counter", (game) => game.has("counter")],
   ["mark", (game) => game.has("mark")],
   ["traced", (game) => game.has("traced")],
   ["kel learned", (game) => game.has("learned:kel")],
   ["riverbed", (game) => game.has("riverbed")],
-  ...FINDS.map((find, index): [string, (game: Game) => boolean] => [
-    `find ${index + 1}: ${find.line.slice(0, 34)}`,
-    (game) => game.state.finds > index,
-  ]),
+  ...FINDS.flatMap((find, index): Moment[] => {
+    const name = `find ${index + 1}: ${find.line.slice(0, 34)}`;
+    const found: Moment = [name, (game) => game.state.finds > index];
+    const [newRune] = find.crystals?.[0]?.phrase ?? [];
+    if (!newRune) return [found];
+    return [found, [`${newRune} learned`, (game) => game.has(`learned:${newRune}`)]];
+  }),
   ["the call", (game) => game.has("call")],
   ["ready to sing", (game) => game.canSing],
 ];
@@ -33,7 +38,8 @@ const MOMENTS: [name: string, done: (game: Game) => boolean][] = [
 for (const [name, style] of Object.entries(STYLES)) {
   const game = new Game(newGame(), seeded(7));
   const bot = new Bot(game, style);
-  console.log(`\n${name}: ${style.clicks} clicks/s, ${style.attention * 100}% of the time`);
+  const pace = "inTime" in style ? "in time" : `${style.clicks} clicks/s`;
+  console.log(`\n${name}: ${pace}, ${style.attention * 100}% of the time`);
   console.log("   min  since  glimmer/beat  depths");
   let last = 0;
   for (const [moment, done] of MOMENTS) {

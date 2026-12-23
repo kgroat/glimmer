@@ -1,8 +1,8 @@
-import { isBlank, isDormant } from "../engine/game.ts";
+import { type Game, isBlank, isDormant } from "../engine/game.ts";
 import { formatNumber } from "../engine/format.ts";
 import { STONE_ID } from "../engine/state.ts";
 import type { Context, Panel } from "./context.ts";
-import { button, el, holdButton, setText, show } from "./dom.ts";
+import { button, el, holdButton, rebuild, setText, show } from "./dom.ts";
 
 /**
  * [polish] is always here. Beside it is the verb for whatever comes next, which changes as the
@@ -10,10 +10,16 @@ import { button, el, holdButton, setText, show } from "./dom.ts";
  */
 export function actions({ game, sound, refresh }: Context): Panel {
   let next: () => void = () => {};
-  const polish = holdButton("polish", () => {
-    game.polish();
-    refresh();
-  });
+  const polish = holdButton(
+    "polish",
+    () => {
+      game.polish();
+      refresh();
+    },
+    { eager: true },
+  );
+  const hum = humMeter(game);
+  polish.append(hum.element);
   const verb = button("", () => {
     next();
     refresh();
@@ -60,6 +66,7 @@ export function actions({ game, sound, refresh }: Context): Panel {
   return {
     element,
     render() {
+      hum.render();
       const upcoming = nextVerb();
       show(verb, upcoming !== null);
       show(look, game.has("look") && !game.has("riverbed"));
@@ -68,6 +75,31 @@ export function actions({ game, sound, refresh }: Context): Panel {
       setText(verb, upcoming.label);
       verb.disabled = upcoming.ready === false;
       verb.classList.toggle("magic", upcoming.magic === true);
+    },
+  };
+}
+
+/** How loudly the stones hum, under [polish]. It blinks with the pulse, for anyone playing muted. */
+function humMeter(game: Game): Panel {
+  const element = el("span", { class: "hum", aria: { hidden: "true" } });
+  let beat = game.state.beats;
+  return {
+    element,
+    render() {
+      const { hum, beats } = game.state;
+      show(element, game.has("hum"));
+      rebuild(element, String(game.humMax), () =>
+        Array.from({ length: game.humMax }, () => el("i")),
+      );
+      for (const [index, step] of [...element.children].entries()) {
+        step.classList.toggle("lit", index < hum);
+      }
+      if (beats === beat) return;
+      beat = beats;
+      element.animate([{ filter: "brightness(1.9)" }, { filter: "brightness(1)" }], {
+        duration: Math.min(500, game.beatMs / 2),
+        easing: "steps(4)",
+      });
     },
   };
 }

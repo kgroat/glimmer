@@ -1,6 +1,6 @@
 import { type GameState, newGame } from "./state.ts";
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 interface SaveFile {
   readonly game: "glimmer";
@@ -10,7 +10,13 @@ interface SaveFile {
 }
 
 /** `MIGRATIONS[n]` turns the state of a version `n` save into version `n + 1`. */
-const MIGRATIONS: Record<number, (state: never) => unknown> = {};
+const MIGRATIONS: Record<number, (state: never) => unknown> = {
+  // The snail shell became the third find, so anyone already past it has it.
+  1: (state: { finds: number }) => ({
+    ...state,
+    finds: state.finds >= 3 ? state.finds + 1 : state.finds,
+  }),
+};
 
 export function serialize(state: GameState, now: number): string {
   const file: SaveFile = { game: "glimmer", version: SAVE_VERSION, savedAt: now, state };

@@ -9,6 +9,8 @@ export interface Find {
   readonly polish?: number;
   /** Adds this share of a beat's light to every polish. */
   readonly polishShare?: number;
+  /** New limit on how loud the hum gets when the player polishes in time. */
+  readonly hum?: number;
   /** New length of a beat, in milliseconds. */
   readonly beatMs?: number;
   /** Multiplies all the light the stones give. */
@@ -34,24 +36,29 @@ export type Shape = "stone" | "spire" | "shard" | "twin-left" | "twin-right";
 
 export const FINDS: readonly Find[] = [
   {
-    cost: 80,
+    cost: 60,
     line: "a stone, caked in mud. it's lighter than it looks.",
     crystals: [{ shape: "spire", grime: 12, cleanLine: "clean. it has no marks on it at all." }],
   },
   {
-    cost: 250,
+    cost: 140,
     line: "a scrap of wool, caught on a branch. much softer than your sleeve.",
     polish: 2,
   },
   {
-    cost: 900,
+    cost: 240,
+    line: "an empty snail shell. hold it to your ear, and you can hear the pulse coming.",
+    hum: 9,
+  },
+  {
+    cost: 500,
     line: "another stone. your thumb finds a groove in the mud.",
     crystals: [
       {
         shape: "shard",
         grime: 18,
         phrase: ["ora", "kel"],
-        trace: 500,
+        trace: 200,
         cleanLine: "two marks. you don't know the first one. you know the second.",
       },
     ],

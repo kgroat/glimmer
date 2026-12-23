@@ -150,6 +150,30 @@ button.magic:not(:disabled) {
   align-items: center;
 }
 
+/* Sits inside [polish], so nothing moves when it arrives. */
+button:has(> .hum) {
+  position: relative;
+}
+
+.hum {
+  position: absolute;
+  left: 4px;
+  bottom: 2px;
+  display: flex;
+  gap: 3px;
+  animation: arrive 1.4s steps(7);
+}
+
+.hum i {
+  width: 6px;
+  height: 4px;
+  background: var(--dim);
+}
+
+.hum .lit {
+  background: var(--magic-bright);
+}
+
 /* --- the top of the page --- */
 
 /* Always takes up its space, and stays in sight while the player scrolls down to spend it. */

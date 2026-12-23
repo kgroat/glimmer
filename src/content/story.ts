@@ -1,6 +1,7 @@
 import type { GameState } from "../engine/state.ts";
 import type { MessageId } from "./messages.ts";
 import type { RuneId } from "./runes.ts";
+import { TUNING } from "./tuning.ts";
 
 /**
  * Moments that happen by themselves, once per Keeper. Each one leaves a flag behind, and the
@@ -29,18 +30,39 @@ export const STORY: readonly StoryBeat[] = [
   },
   {
     id: "pulse",
-    after: ["traced", 12],
+    after: ["traced", 6],
     line: "it keeps time by itself, slow and steady, like something asleep.",
   },
-  { id: "same-note", after: ["traced", 55], line: "every time, the same note." },
+  {
+    id: "hum",
+    when: (s) => s.hum >= 3,
+    line: "the stone hums under your hand, a little louder every time.",
+  },
+  {
+    id: "keep-time",
+    after: ["pulse", 6],
+    when: (s) => !("hum" in s.seen),
+    line: "you could polish in time with the pulse, one stroke for each.",
+  },
+  {
+    id: "same-note",
+    after: ["traced", 28],
+    when: (s) => !s.known.includes("kel"),
+    line: "every time, the same note.",
+  },
   {
     id: "notebook",
-    after: ["learned:kel", 4],
+    after: ["learned:kel", 3],
     line: "you start a notebook, so you won't forget.",
     note: "the stone says one word, over and over. the word is again.",
   },
-  { id: "look", after: ["notebook", 5], line: "you've been staring at this stone for a while." },
-  { id: "again", after: ["riverbed", 12], when: (s) => s.polishes >= 100, says: "again" },
+  { id: "look", after: ["notebook", 4], line: "you've been staring at this stone for a while." },
+  {
+    // It asks for more as soon as the player keeps time with it. Otherwise, it gets there alone.
+    id: "again",
+    when: (s) => s.hum >= TUNING.humMax || s.beats >= (s.seen["riverbed"] ?? Infinity) + 40,
+    says: "again",
+  },
   {
     id: "deepen",
     after: ["carved", 8],

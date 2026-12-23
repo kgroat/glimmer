@@ -27,6 +27,7 @@ import { matchVerse, type VerseMatch } from "./verse.ts";
 export type GameEvent =
   | { type: "message"; message: Message }
   | { type: "fired"; id: number }
+  | { type: "kept"; hum: number }
   | { type: "traced"; id: number }
   | { type: "carved"; id: number }
   | { type: "deepened"; id: number }
@@ -111,6 +112,8 @@ export class Game {
   #beat(): void {
     const { state } = this;
     state.beats++;
+    // The hum fades one step for every beat the player lets pass.
+    if (state.keptBeat < state.beats - 1) state.hum = Math.max(0, state.hum - 1);
     if (state.row.some((crystal) => crystal.awake)) {
       const light = this.lightPerBeat;
       for (const [index, crystal] of state.row.entries()) crystal.charge += light[index] ?? 0;
@@ -130,12 +133,12 @@ export class Game {
   }
 
   /** The player works out what a rune means by watching it work. */
-  #study(): void {
+  #study(watched = 1): void {
     const { state } = this;
     const atWork = new Set(state.row.flatMap((crystal) => (crystal.awake ? crystal.phrase : [])));
     for (const rune of atWork) {
       if (state.known.includes(rune)) continue;
-      const beats = (state.study[rune] ?? 0) + 1;
+      const beats = (state.study[rune] ?? 0) + watched;
       state.study[rune] = beats;
       if (beats >= (TUNING.studyBeats[rune] ?? 0)) this.#learn(rune);
     }
@@ -263,14 +266,19 @@ export class Game {
     return flat + Math.floor(share * this.totalPerBeat);
   }
 
+  get humMax(): number {
+    return this.#found((find) => find.hum).at(-1) ?? TUNING.humMax;
+  }
+
   polish(): void {
     const { state } = this;
     if (state.chapter !== "playing") return;
     state.polishes++;
-    this.#gather(this.polishPower);
+    const strokes = this.#keepTime();
+    this.#gather(this.polishPower * strokes);
     const crystal = this.selected;
     if (crystal.grime > 0) {
-      crystal.grime--;
+      crystal.grime = Math.max(0, crystal.grime - strokes);
       if (crystal.grime === 0) {
         this.#tell(crystal.cleanLine);
         // Marks with nothing to trace are the star's own work, and they're already awake.
@@ -280,6 +288,29 @@ export class Game {
       }
     }
     this.#story();
+  }
+
+  /**
+   * How many strokes this polish is worth. One for each pulse makes the stones hum louder and
+   * louder. A stroke between pulses throws them off, so holding the button never builds a hum.
+   */
+  #keepTime(): number {
+    const { state } = this;
+    if (!this.has("traced")) return 1;
+    const phase = state.beatPhase / this.beatMs;
+    const early = phase >= 1 - TUNING.inTime;
+    if (!early && phase > TUNING.inTime) {
+      state.hum = Math.floor(state.hum / 2);
+      return 1;
+    }
+    const beat = state.beats + (early ? 1 : 0);
+    if (beat <= state.keptBeat) return 1;
+    state.keptBeat = beat;
+    state.hum = Math.min(this.humMax, state.hum + 1);
+    this.#emit({ type: "kept", hum: state.hum });
+    // Fast tapping hits a pulse now and then. Only a second one in a row counts as listening.
+    if (state.hum > 1) this.#study(TUNING.inTimeStudy);
+    return state.hum;
   }
 
   // --- the crystals ---------------------------------------------------------------------------

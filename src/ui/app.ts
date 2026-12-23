@@ -73,6 +73,7 @@ export class App {
     game.on((event) => {
       if (event.type === "fired") row.flash(event.id);
       if (event.type === "message") this.#hear(event.message);
+      if (event.type === "kept") sound.kept(event.hum);
       if (event.type === "learned") sound.learned(event.rune);
       if (event.type === "fizzled") sound.fizzled();
       if (event.type === "traced" || event.type === "carved") {

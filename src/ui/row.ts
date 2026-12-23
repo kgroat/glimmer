@@ -107,7 +107,9 @@ export function crystalRow({ game, refresh }: Context): Row {
     },
     flash(id) {
       const art = cells.get(id)?.querySelector(".sprite");
-      art?.animate([{ filter: "brightness(2.2)" }, { filter: "brightness(1)" }], {
+      // The louder the hum, the brighter the pulse.
+      const brightness = 2.2 + game.state.hum / 5;
+      art?.animate([{ filter: `brightness(${brightness})` }, { filter: "brightness(1)" }], {
         duration: Math.min(900, game.beatMs),
         easing: "steps(6)",
       });

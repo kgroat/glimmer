@@ -49,27 +49,34 @@ export function button(label: string, onPress: () => void, className = ""): HTML
   return el("button", { type: "button", class: className, onclick: onPress }, label);
 }
 
-/** A button that keeps going while it's held, so nobody has to click a thousand times. */
-export function holdButton(label: string, onPress: () => void, className = ""): HTMLButtonElement {
+/**
+ * A button that keeps going while it's held, so nobody has to click a thousand times. An `eager` one
+ * answers as the finger lands instead of as it lifts, for when timing matters.
+ */
+export function holdButton(
+  label: string,
+  onPress: () => void,
+  { eager = false }: { eager?: boolean } = {},
+): HTMLButtonElement {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let held = false;
+  /** Whether this press has already done something, so the click at the end of it doesn't. */
+  let answered = false;
   const stop = () => clearTimeout(timer);
   const repeat = () => {
-    held = true;
+    answered = true;
     onPress();
     timer = setTimeout(repeat, HOLD_EVERY_MS);
   };
-  const element = button(
-    label,
-    () => {
-      if (!held) onPress();
-      held = false;
-    },
-    className,
-  );
+  const element = button(label, () => {});
+  element.addEventListener("click", (event) => {
+    // Clicks from a keyboard have no count, and never come with a pointer.
+    if (event.detail === 0 || !answered) onPress();
+    answered = false;
+  });
   element.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
-    held = false;
+    answered = eager;
+    if (eager) onPress();
     stop();
     timer = setTimeout(repeat, HOLD_DELAY_MS);
   });

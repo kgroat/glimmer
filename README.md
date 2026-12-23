@@ -12,12 +12,12 @@ pnpm install
 pnpm dev
 ```
 
-| Command      | What it does                                                           |
-| ------------ | ---------------------------------------------------------------------- |
-| `pnpm dev`   | Runs the game, and serves it to phones on the same network             |
-| `pnpm check` | Checks formatting, lint, types and tests                               |
-| `pnpm pace`  | Plays verse one as three kinds of player and prints when things happen |
-| `pnpm build` | Builds a static site into `dist/`, which runs from any folder          |
+| Command      | What it does                                                          |
+| ------------ | --------------------------------------------------------------------- |
+| `pnpm dev`   | Runs the game, and serves it to phones on the same network            |
+| `pnpm check` | Checks formatting, lint, types and tests                              |
+| `pnpm pace`  | Plays verse one as four kinds of player and prints when things happen |
+| `pnpm build` | Builds a static site into `dist/`, which runs from any folder         |
 
 ## Where things are
 

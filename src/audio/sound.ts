@@ -11,6 +11,9 @@ const GLASS = [
   { ratio: 5.43, gain: 0.05, ring: 0.18 },
 ];
 
+/** The star's five notes, climbing. Any of them sounds right against any rune. */
+const HUM = [72, 74, 76, 79, 81, 84, 86, 88, 91];
+
 const hertz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
 /** How far apart the star's words are, in seconds. */
@@ -95,6 +98,14 @@ export class Sound {
       }
     }
     this.#hushUntil = at + 0.3;
+  }
+
+  /** A polish in time with the pulse: a small bright note that climbs as the hum grows. */
+  kept(hum: number): void {
+    const start = this.#in(0);
+    if (start === null || start < this.#hushUntil) return;
+    const note = HUM[Math.min(hum, HUM.length) - 1] ?? 72;
+    this.#ring("effects", note, start, { gain: 0.05, ring: 0.9 });
   }
 
   /** A rune's meaning coming clear: its own note, answered from an octave above. */

@@ -10,7 +10,14 @@ export const TUNING = {
   firstTrace: 50,
 
   /** Beats a rune has to be at work before the player understands it. */
-  studyBeats: { kel: 100, ora: 45, vin: 45 } as Readonly<Record<string, number>>,
+  studyBeats: { kel: 60, ora: 30, vin: 45 } as Readonly<Record<string, number>>,
+
+  /** How far from the pulse a polish can land and still be in time, as a share of a beat. */
+  inTime: 0.25,
+  /** Polishes in time in a row that still add to the hum. Each is worth that many strokes. */
+  humMax: 6,
+  /** Extra beats of study in every polish that keeps the hum going. */
+  inTimeStudy: 2,
 
   /** Going over a crystal's marks again: `base * growth ** (depth - 1)`. */
   deepenBase: 40,

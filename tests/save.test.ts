@@ -18,6 +18,16 @@ describe("saves", () => {
     (json) => expect(() => deserialize(json)).toThrow(),
   );
 
+  it.each([
+    [2, 2],
+    [3, 4],
+    [12, 13],
+  ])("from before the snail shell keep their place in the river: %i finds", (before, after) => {
+    const { hum: _, keptBeat: __, ...state } = { ...newGame(), finds: before };
+    const json = JSON.stringify({ game: "glimmer", version: 1, savedAt: 0, state });
+    expect(deserialize(json).state).toEqual({ ...newGame(), finds: after });
+  });
+
   it("refuse one from a newer version of the game", () => {
     const json = JSON.stringify({ game: "glimmer", version: SAVE_VERSION + 1, state: newGame() });
     expect(() => deserialize(json)).toThrow(/newer/);

@@ -45,6 +45,10 @@ export interface Run {
   /** Milliseconds into the current beat. */
   beatPhase: number;
   playedMs: number;
+  /** How loudly the stones hum along: polishes in time, one after another. */
+  hum: number;
+  /** The last beat the player polished in time with. */
+  keptBeat: number;
   row: Crystal[];
   /** Position in the row the pulse last touched. */
   pulse: number;
@@ -95,6 +99,8 @@ export function newRun(): Run {
     beats: 0,
     beatPhase: 0,
     playedMs: 0,
+    hum: 0,
+    keptBeat: 0,
     row: [
       {
         id: STONE_ID,

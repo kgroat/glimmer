@@ -29,7 +29,8 @@ export function lateGame(...phrases: string[]): { game: Game; events: GameEvent[
   state.nextId = phrases.length;
   state.glimmer = 1_000_000;
   state.gathered = 1_000_000;
-  for (const flag of ["counter", "mark", "traced", "riverbed", "carved", "deepen", "call"]) {
+  const flags = ["counter", "mark", "traced", "riverbed", "again", "carved", "deepen", "call"];
+  for (const flag of flags) {
     state.seen[flag] = 0;
   }
   // High enough that nothing left to chance ever happens.
