@@ -29,6 +29,8 @@ export class Sound {
   #volumes: Volumes;
   /** While the star is speaking, the stones hold their breath. */
   #hushUntil = 0;
+  #drone: GainNode | undefined;
+  #droning = false;
 
   constructor(volumes: Volumes) {
     this.#volumes = volumes;
@@ -71,14 +73,23 @@ export class Sound {
     }
   }
 
+  /** Every phrase in a column at once. Each one is quieter for the company, so it never shouts. */
+  column(phrases: readonly (readonly RuneId[])[], delayMs: number, beatMs: number): void {
+    const gain = 0.2 / Math.sqrt(phrases.length);
+    for (const [index, phrase] of phrases.entries()) {
+      // A hair apart, like fingers on a harp.
+      this.phrase(phrase, delayMs + index * 22, beatMs, gain);
+    }
+  }
+
   /** A crystal's phrase, as the pulse passes: its runes in order, spread over half a beat. */
-  phrase(runes: readonly RuneId[], delayMs = 0, beatMs = 1_000): void {
+  phrase(runes: readonly RuneId[], delayMs = 0, beatMs = 1_000, gain = 0.2): void {
     const start = this.#in(delayMs);
     if (start === null || start < this.#hushUntil) return;
     const gap = beatMs / 2_000;
     for (const [index, rune] of runes.entries()) {
       for (const note of RUNES[rune].notes) {
-        this.#ring("stones", note, start + index * gap, { gain: 0.2, ring: 2.2 });
+        this.#ring("stones", note, start + index * gap, { gain, ring: 2.2 });
       }
     }
   }
@@ -126,6 +137,49 @@ export class Sound {
       const [note = 60] = RUNES[rune].notes;
       this.#ring("effects", note, start + index * 0.09, { gain: 0.14, ring: 1.2 });
     }
+  }
+
+  /** A harmony heard for the first time: its notes, stacked up one by one. */
+  chord(runes: readonly RuneId[]): void {
+    const start = this.#in(200);
+    if (start === null) return;
+    for (const [index, rune] of runes.entries()) {
+      const [note = 60] = RUNES[rune].notes;
+      this.#ring("effects", note + 12, start + index * 0.16, { gain: 0.1, ring: 3 });
+    }
+  }
+
+  /** Letting go: everything that was kept, running down the scale. */
+  released(): void {
+    const start = this.#in(0);
+    if (start === null) return;
+    for (const [index, note] of HUM.toReversed().entries()) {
+      this.#ring("effects", note, start + index * 0.07, { gain: 0.09, ring: 1.8 });
+    }
+  }
+
+  /** Something low and steady under the lattice, hardly there. */
+  drone(on: boolean): void {
+    if (on === this.#droning || !this.#context || !this.#channels) return;
+    this.#droning = on;
+    if (!this.#drone) {
+      this.#drone = this.#context.createGain();
+      this.#drone.gain.value = 0;
+      this.#drone.connect(this.#channels.stones);
+      // Two notes a fifth apart, each a hair out of tune with itself, so it breathes.
+      for (const [note, detune] of [
+        [36, -3],
+        [36, 4],
+        [43, 2],
+      ] as const) {
+        const tone = this.#context.createOscillator();
+        tone.frequency.value = hertz(note);
+        tone.detune.value = detune;
+        tone.connect(this.#drone);
+        tone.start();
+      }
+    }
+    this.#drone.gain.setTargetAtTime(on ? 0.025 : 0, this.#context.currentTime, on ? 2 : 0.3);
   }
 
   /** A phrase that means nothing: two dull notes that sag as they fade. */

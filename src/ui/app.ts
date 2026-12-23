@@ -1,5 +1,7 @@
 import type { Sound } from "../audio/sound.ts";
+import { CHORDS } from "../content/chords.ts";
 import type { Message } from "../content/messages.ts";
+import type { RuneId, Word } from "../content/runes.ts";
 import { formatNumber, formatRate } from "../engine/format.ts";
 import type { Game } from "../engine/game.ts";
 import { actions } from "./actions.ts";
@@ -10,11 +12,12 @@ import { feed } from "./feed.ts";
 import { notebook } from "./notebook.ts";
 import { options } from "./options.ts";
 import { glyph } from "./pixels.ts";
-import { river } from "./river.ts";
-import { crystalRow } from "./row.ts";
+import { place } from "./place.ts";
+import { question } from "./question.ts";
 import { isCalm, type Settings } from "./settings.ts";
 import { playSinging } from "./singing.ts";
 import { sky } from "./sky.ts";
+import { stones } from "./stones.ts";
 import { versePanel } from "./verse.ts";
 import { waiting } from "./waiting.ts";
 
@@ -45,7 +48,7 @@ export class App {
     this.#heard = game.state.beats;
 
     const context: Context = { game, sound, settings, refresh: () => this.#render() };
-    const row = crystalRow(context);
+    const board = stones(context);
     const playing = (panel: Panel): Panel => ({
       element: panel.element,
       render() {
@@ -57,10 +60,11 @@ export class App {
       playing(counter(context)),
       feed(context),
       playing(actions(context)),
-      playing(row),
+      playing(question(context)),
+      playing(board),
       playing(crystalPanel(context)),
       playing(versePanel(context)),
-      playing(river(context)),
+      playing(place(context)),
       waiting(context),
       notebook(context),
       options(context),
@@ -71,7 +75,9 @@ export class App {
     document.body.append(this.#sky.element, main);
 
     game.on((event) => {
-      if (event.type === "fired") row.flash(event.id);
+      if (event.type === "fired") board.flash(event.id, event.burst);
+      if (event.type === "released") sound.released();
+      if (event.type === "chord") sound.chord(CHORDS[event.chord].runes);
       if (event.type === "message") this.#hear(event.message);
       if (event.type === "kept") sound.kept(event.hum);
       if (event.type === "learned") sound.learned(event.rune);
@@ -91,30 +97,35 @@ export class App {
 
   start(): void {
     // Closing the page during the singing scene skips the rest of it, never the arrival.
-    if (this.#game.state.chapter === "waiting") this.#game.greet();
+    this.#game.greet();
     this.#render();
     setInterval(() => this.#frame(), FRAME_MS);
   }
 
   /** Plays the singing scene. The developer panel uses this to replay it. */
   async sing({
-    row,
+    board,
+    path,
     constellation,
   }: Omit<Parameters<typeof playSinging>[0], "sound" | "calm" | "speed" | "showSky">) {
     this.#scene = true;
-    this.#sky.render(this.#game.state.sky.filter((verse) => verse.verse < constellation.verse));
+    this.#sound.drone(false);
+    const before = this.#game.state.sky.filter(({ verse }) => verse < constellation.verse);
+    this.#sky.render(before);
     await playSinging({
-      row,
+      board,
+      path,
       constellation,
       sound: this.#sound,
       calm: isCalm(this.#settings),
       speed: this.speed,
-      showSky: () => this.#sky.render([constellation]),
+      showSky: () => this.#sky.render([...before, constellation]),
     });
     this.#scene = false;
     this.#lastFrame = Date.now();
     this.#game.greet();
     this.#render();
+    scrollTo(0, 0);
   }
 
   #frame(): void {
@@ -138,14 +149,13 @@ export class App {
       if (delay > horizon) return;
       if (state.beats + ahead <= this.#heard) continue;
       this.#heard = state.beats + ahead;
-      const crystal = state.row[(state.pulse + ahead) % state.row.length];
-      if (crystal?.awake) this.#sound.phrase(crystal.phrase, delay, beatMs);
+      this.#sound.column(this.#game.soundsIn(ahead), delay, beatMs);
     }
   }
 
   #hear(message: Message): void {
-    if (!message.glimpse) return this.#sound.speak(message.runes);
-    this.#glimpse.replaceChildren(...message.runes.map((rune) => glyph(rune, false)));
+    if (!message.glimpse) return this.#sound.speak(runesIn(message.runes));
+    this.#glimpse.replaceChildren(...runesIn(message.runes).map((rune) => glyph(rune, false)));
     this.#glimpse.classList.add("seen");
     setTimeout(() => this.#glimpse.classList.remove("seen"), GLIMPSE_MS);
   }
@@ -153,13 +163,18 @@ export class App {
   #render(): void {
     if (this.#scene) return;
     document.body.classList.toggle("resting", this.#game.state.chapter === "waiting");
+    document.body.classList.toggle("night", this.#game.state.sky.length > 0);
+    document.body.style.setProperty("--verses", String(this.#game.state.sky.length));
     for (const panel of this.#panels) panel.render();
     this.#sky.render(this.#game.state.sky);
+    this.#sound.drone(this.#game.state.lattice !== null && !this.#game.dark);
     const title =
       this.#game.has("counter") || this.#game.state.keeper > 1 ? "glimmer" : "a dull stone";
     if (document.title !== title) document.title = title;
   }
 }
+
+const runesIn = (words: readonly Word[]): RuneId[] => words.filter((word) => word !== "?");
 
 function counter({ game }: Context): Panel {
   const amount = el("span", { class: "amount" });

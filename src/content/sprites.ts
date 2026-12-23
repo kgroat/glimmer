@@ -1,4 +1,4 @@
-import type { Shape } from "./finds.ts";
+import type { Shape } from "./keepers/types.ts";
 
 /**
  * Crystals, drawn 16 pixels wide. Each letter is a role, and CSS gives the role its color, so the

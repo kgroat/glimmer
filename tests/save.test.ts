@@ -23,9 +23,29 @@ describe("saves", () => {
     [3, 4],
     [12, 13],
   ])("from before the snail shell keep their place in the river: %i finds", (before, after) => {
-    const { hum: _, keptBeat: __, ...state } = { ...newGame(), finds: before };
+    const { hum: _, keptBeat: __, lattice: ___, kept: ____, ...state } = newGame();
+    state.finds = before;
     const json = JSON.stringify({ game: "glimmer", version: 1, savedAt: 0, state });
     expect(deserialize(json).state).toEqual({ ...newGame(), finds: after });
+  });
+
+  it("from before the garden still know they've been outside", () => {
+    const { row, ...state } = newGame();
+    const [{ restUntil: _, ...stone }] = row as [(typeof row)[0]];
+    state.seen = { counter: 3, riverbed: 90 };
+    const old = { ...state, row: [stone] };
+    const json = JSON.stringify({ game: "glimmer", version: 2, savedAt: 0, state: old });
+    const loaded = deserialize(json).state;
+    expect(loaded.seen).toEqual({ counter: 3, outside: 90 });
+    expect(loaded.row).toEqual(newGame().row);
+  });
+
+  it("that were waiting for the second verse carry on into it", () => {
+    const state = { ...newGame(), keeper: 2, chapter: "waiting" as const, known: ["kel" as const] };
+    const game = new Game(deserialize(serialize(state, 0)).state);
+    expect(game.state.chapter).toBe("playing");
+    game.polish();
+    expect(game.state.polishes).toBe(1);
   });
 
   it("refuse one from a newer version of the game", () => {

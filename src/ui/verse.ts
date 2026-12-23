@@ -1,4 +1,4 @@
-import { BRIGHTNESS } from "../content/verses.ts";
+import { BRIGHTNESS } from "../content/keepers/index.ts";
 import type { Context, Panel } from "./context.ts";
 import { el, rebuild, setText, show } from "./dom.ts";
 import { runeKey } from "./words.ts";
@@ -34,7 +34,11 @@ export function versePanel({ game }: Context): Panel {
         progress,
         game.canSing
           ? "the stones play all of it."
-          : `the stones play ${length} of ${verse.melody.length} notes, in order, with nothing between them.`,
+          : `the stones play ${length} of ${verse.melody.length} notes. ${
+              game.state.lattice
+                ? "each stone has to touch the one before, on any side."
+                : "they have to be in order, with nothing between them."
+            }`,
       );
       setText(
         bright,

@@ -1,6 +1,6 @@
 import { type GameState, newGame } from "./state.ts";
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 interface SaveFile {
   readonly game: "glimmer";
@@ -16,6 +16,15 @@ const MIGRATIONS: Record<number, (state: never) => unknown> = {
     ...state,
     finds: state.finds >= 3 ? state.finds + 1 : state.finds,
   }),
+  // Not every Keeper looks for stones in a riverbed.
+  2: (state: { seen: Record<string, number>; row: object[] }) => {
+    const { riverbed, ...seen } = state.seen;
+    return {
+      ...state,
+      seen: riverbed === undefined ? seen : { ...seen, outside: riverbed },
+      row: state.row.map((crystal) => ({ ...crystal, restUntil: 0 })),
+    };
+  },
 };
 
 export function serialize(state: GameState, now: number): string {

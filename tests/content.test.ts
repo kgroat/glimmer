@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { FINDS } from "../src/content/finds.ts";
+import { CHORD_HINTS, CHORDS } from "../src/content/chords.ts";
+import { ARRIVALS, KEEPERS } from "../src/content/keepers/index.ts";
+import { ARRIVING_STONES, LEARNING, LINES } from "../src/content/lines.ts";
 import { MESSAGES } from "../src/content/messages.ts";
-import { type RuneId, RUNES, WORKING_RUNES } from "../src/content/runes.ts";
+import { RUNES, WORKING_RUNES } from "../src/content/runes.ts";
 import { FIZZLES, MAX_PHRASE, SPELLS } from "../src/content/spells.ts";
 import { SPRITES } from "../src/content/sprites.ts";
-import { VERSES } from "../src/content/verses.ts";
 
 const rowsOf = (drawing: string) => drawing.trim().split(/\s+/);
 
@@ -36,17 +37,43 @@ describe("writing", () => {
 
   it("is always lowercase, with no characters the font can't draw", () => {
     const lines = [
-      ...FINDS.flatMap((find) => [find.line, ...(find.crystals ?? []).map((c) => c.cleanLine)]),
+      ...KEEPERS.flatMap(({ finds, story, questions, verse, words, place }) => [
+        ...finds.flatMap((find) => [find.line, ...(find.crystals ?? []).map((c) => c.cleanLine)]),
+        ...story.flatMap(({ line, note }) => [line, note]),
+        ...Object.values(questions ?? {}).flatMap(({ line, meaning, answers }) => [
+          line,
+          meaning,
+          ...answers.flatMap((answer) => [answer.label, answer.line]),
+        ]),
+        ...[...verse.singing, ...verse.sky, ...verse.closing],
+        ...[words.traced, words.carved, words.echo, ...Object.values(words.notes)],
+        ...Object.values(place),
+      ]),
+      ...ARRIVALS.flatMap(({ lines, says }) => [...lines, says.line]),
       ...Object.values(MESSAGES).map((message) => message.line),
       ...Object.values(SPELLS).map((spell) => spell.effect),
+      ...Object.values(CHORDS).map((chord) => chord.effect),
       ...Object.values(FIZZLES),
-      ...VERSES.flatMap((verse) => [...verse.singing, ...verse.sky, ...verse.closing]),
-    ];
+      ...Object.values(LEARNING),
+      ...Object.values(LINES).filter((line) => typeof line === "string"),
+      ...CHORD_HINTS,
+      ...ARRIVING_STONES,
+    ].filter((line) => line !== undefined);
+    expect(lines.length).toBeGreaterThan(200);
     for (const line of lines) expect(line).toMatch(/^[a-z .,':"?-]+$/);
   });
 
-  it("has the star sing the same melody the row has to play", () => {
-    const call: readonly RuneId[] = MESSAGES.call.runes;
-    expect(call).toEqual([...VERSES[0]!.melody, "theodora"]);
+  it.each(KEEPERS)("has the star sing the same melody the stones have to play: $name", (keeper) => {
+    const { melody, call } = keeper.verse;
+    expect(MESSAGES[call].runes).toEqual([...melody, "theodora"]);
   });
+
+  it.each(KEEPERS)(
+    "asks only questions that exist, about runes that get taught: $name",
+    (keeper) => {
+      const { story, questions = {} } = keeper;
+      const asked = story.flatMap(({ asks }) => asks ?? []);
+      expect(asked.toSorted()).toEqual(Object.keys(questions).toSorted());
+    },
+  );
 });

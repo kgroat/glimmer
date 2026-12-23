@@ -1,7 +1,9 @@
 import { phraseKey, readAloud, type RuneId, RUNES, WORKING_RUNES } from "../content/runes.ts";
 import { FIZZLES, FIZZLE_FALLBACK, MAX_PHRASE, SPELLS } from "../content/spells.ts";
+import { TUNING } from "../content/tuning.ts";
 import { formatNumber, formatRate } from "../engine/format.ts";
 import { isBlank, isDormant } from "../engine/game.ts";
+import { spellOf } from "../engine/light.ts";
 import type { Crystal } from "../engine/state.ts";
 import type { Context, Panel } from "./context.ts";
 import { button, el, holdButton, rebuild, setText, show } from "./dom.ts";
@@ -19,14 +21,20 @@ export function crystalPanel({ game, refresh }: Context): Panel {
     game.deepen(game.state.selected);
     refresh();
   });
-  const shift = (by: number) => () => {
-    const { row, selected } = game.state;
-    game.move(selected, row.findIndex((crystal) => crystal.id === selected) + by);
+  const comb = holdButton("", () => {
+    game.deepenColumn(game.state.selected);
+    refresh();
+  });
+  const shift = (across: number, down: number) => () => {
+    const { board, selected } = game;
+    game.move(selected.id, board.places.indexOf(selected) + across + down * board.columns);
     refresh();
   };
-  const earlier = button("< earlier", shift(-1), "small");
-  const later = button("later >", shift(1), "small");
-  const moves = el("div", { class: "actions small" }, earlier, later);
+  const left = button("", shift(-1, 0), "small");
+  const right = button("", shift(1, 0), "small");
+  const up = button("up", shift(0, -1), "small");
+  const down = button("down", shift(0, 1), "small");
+  const moves = el("div", { class: "actions small" }, left, right, up, down);
 
   const picks = el("div", { class: "picks" });
   const slots = el("div", { class: "slots" });
@@ -52,10 +60,13 @@ export function crystalPanel({ game, refresh }: Context): Panel {
     { class: "panel", aria: { label: "the stone in your hands" } },
     title,
     details,
-    el("div", { class: "actions" }, deepen),
+    el("div", { class: "actions" }, deepen, comb),
     moves,
     carving,
   );
+
+  const isUnread = (crystal: Crystal): boolean =>
+    !crystal.phrase.every((rune) => game.state.known.includes(rune));
 
   const describe = (crystal: Crystal): string => {
     if (crystal.grime > 10) return "caked in mud. polish it.";
@@ -63,9 +74,16 @@ export function crystalPanel({ game, refresh }: Context): Panel {
     if (crystal.grime > 0) return "almost clean.";
     if (isBlank(crystal)) return "nothing is carved here yet.";
     if (isDormant(crystal)) return "the marks are fast asleep.";
-    const index = game.state.row.indexOf(crystal);
-    const light = game.lightPerBeat[index] ?? 0;
-    return `${formatRate(light)} a beat. depth ${crystal.depth}.`;
+    const light = game.lightPerBeat[game.board.places.indexOf(crystal)] ?? 0;
+    const spell = spellOf(crystal.phrase);
+    const parts = [`${formatRate(light)} a beat.`, `depth ${crystal.depth}.`];
+    if (spell?.keep) {
+      const share = spell.keep * (1 + (crystal.depth - 1) * TUNING.keepPerDepth);
+      parts.push(`saves up ${Math.round(share * 100)}% of all the light.`);
+    }
+    if (spell?.rest && crystal.restUntil > game.state.beats) parts.push("resting.");
+    if (isUnread(crystal)) parts.push("you can't read all of it yet. best not to scratch it out.");
+    return parts.join(" ");
   };
 
   const renderCarving = (crystal: Crystal) => {
@@ -120,7 +138,7 @@ export function crystalPanel({ game, refresh }: Context): Panel {
         holding = crystal.id;
         draft = [];
       }
-      show(element, game.has("riverbed") && state.row.length > 1);
+      show(element, game.has("outside") && state.row.length > 1);
       if (element.hidden) return;
 
       const clean = crystal.grime === 0;
@@ -137,12 +155,27 @@ export function crystalPanel({ game, refresh }: Context): Panel {
       setText(deepen, `deepen · ${formatNumber(cost)}`);
       deepen.disabled = state.glimmer < cost;
 
-      const index = state.row.indexOf(crystal);
-      show(moves, game.has("order"));
-      earlier.disabled = index === 0;
-      later.disabled = index === state.row.length - 1;
+      show(comb, crystal.awake && game.hasComb && game.columnWith(crystal).length > 1);
+      if (!comb.hidden) {
+        const columnCost = game.columnCost(crystal);
+        setText(comb, `deepen the column · ${formatNumber(columnCost)}`);
+        comb.disabled = state.glimmer < columnCost;
+      }
 
-      show(carving, clean && !isDormant(crystal));
+      const { columns, places } = game.board;
+      const spot = places.indexOf(crystal);
+      const onLattice = state.lattice !== null;
+      show(moves, game.has("order"));
+      setText(left, onLattice ? "left" : "< earlier");
+      setText(right, onLattice ? "right" : "later >");
+      show(up, onLattice);
+      show(down, onLattice);
+      left.disabled = spot % columns === 0;
+      right.disabled = spot % columns === columns - 1;
+      up.disabled = spot < columns;
+      down.disabled = spot + columns >= places.length;
+
+      show(carving, clean && !isDormant(crystal) && !isUnread(crystal));
       if (!carving.hidden) renderCarving(crystal);
     },
   };

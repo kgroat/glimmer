@@ -1,5 +1,6 @@
-import type { Shape } from "../content/finds.ts";
-import type { RuneId } from "../content/runes.ts";
+import type { ChordId } from "../content/chords.ts";
+import type { Shape } from "../content/keepers/types.ts";
+import type { RuneId, Word } from "../content/runes.ts";
 
 export interface Crystal {
   readonly id: number;
@@ -16,23 +17,37 @@ export interface Crystal {
   depth: number;
   /** Light gathered since the pulse last came by. */
   charge: number;
+  /** For crystals that burst: the beat they've rested until. */
+  restUntil: number;
   /** Told once, when the last of the mud comes off. */
   cleanLine: string;
 }
 
+/** A line of the story: narration, or something the star wrote. */
+export type Line = string | readonly Word[];
+
 export interface LogEntry {
   /** Which Keeper it was said to, counting from 1. */
   readonly keeper: number;
-  readonly runes: readonly RuneId[];
+  readonly runes: readonly Word[];
 }
 
 export interface Constellation {
   readonly verse: number;
   /** 1 to 5. */
   readonly brightness: number;
-  /** One star for each crystal that rose, placed where it sat in the row. */
+  /** One star for each crystal that rose, placed where it sat. */
   readonly stars: readonly { readonly slot: number; readonly phrase: readonly RuneId[] }[];
   readonly slots: number;
+  /** How many rows the slots were in. Verse one only ever had one. */
+  readonly rows?: number;
+}
+
+/** Squares for stones to sit on, a row at a time. Each holds the id of a crystal, or nothing. */
+export interface Lattice {
+  readonly columns: number;
+  readonly rows: number;
+  readonly cells: (number | null)[];
 }
 
 /** Everything one Keeper loses when the verse is sung. */
@@ -49,13 +64,25 @@ export interface Run {
   hum: number;
   /** The last beat the player polished in time with. */
   keptBeat: number;
+  /** Every stone, in the order the player keeps them. */
   row: Crystal[];
-  /** Position in the row the pulse last touched. */
+  /** Where the stones sit, once there's something to set them out on. */
+  lattice: Lattice | null;
+  /** The column the pulse last touched. In a row, every stone is a column. */
   pulse: number;
   selected: number;
   nextId: number;
-  /** How many finds have come out of the riverbed. */
+  /** How many finds this Keeper has made. */
   finds: number;
+  /** Light being kept, waiting to be let go. */
+  kept: number;
+  /** Progress toward the next thing the lattice reaches, and how many it has reached so far. */
+  reach: number;
+  reached: number;
+  /** The beat the star got carried away on, if it still is. */
+  surgeFrom: number | null;
+  /** What the star has asked and is waiting to hear about. */
+  question: string | null;
   /** Story flags, and the beat each one was set on. */
   seen: Record<string, number>;
   /** Beats each unknown rune has been at work. */
@@ -65,7 +92,7 @@ export interface Run {
   tries: number;
   nextTryMs: number | null;
   /** Recent narration, newest last. The star's words are kept as runes, so they can translate. */
-  lines: (string | readonly RuneId[])[];
+  lines: Line[];
 }
 
 /** Everything that survives. Knowledge is never lost. */
@@ -75,6 +102,10 @@ export interface Legacy {
   spells: string[];
   /** Phrases that haven't, by key. */
   fizzles: string[];
+  /** Harmonies heard so far. */
+  chords: ChordId[];
+  /** Which answer each question got. The star remembers. */
+  answers: Record<string, number>;
   log: LogEntry[];
   notes: { keeper: number; text: string }[];
   /** Notes the player typed, one block per Keeper. */
@@ -111,13 +142,20 @@ export function newRun(): Run {
         trace: 0,
         depth: 1,
         charge: 0,
+        restUntil: 0,
         cleanLine: "",
       },
     ],
+    lattice: null,
     pulse: 0,
     selected: STONE_ID,
     nextId: 1,
     finds: 0,
+    kept: 0,
+    reach: 0,
+    reached: 0,
+    surgeFrom: null,
+    question: null,
     seen: {},
     study: {},
     echo: null,
@@ -135,6 +173,8 @@ export function newGame(): GameState {
     known: [],
     spells: [],
     fizzles: [],
+    chords: [],
+    answers: {},
     log: [],
     notes: [],
     margins: {},

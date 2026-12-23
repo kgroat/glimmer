@@ -69,7 +69,7 @@ export function actions({ game, sound, refresh }: Context): Panel {
       hum.render();
       const upcoming = nextVerb();
       show(verb, upcoming !== null);
-      show(look, game.has("look") && !game.has("riverbed"));
+      show(look, game.has("look") && !game.has("outside"));
       if (!upcoming) return;
       next = upcoming.press;
       setText(verb, upcoming.label);

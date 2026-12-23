@@ -1,9 +1,7 @@
-import type { RuneId } from "../content/runes.ts";
+import type { Line } from "../engine/state.ts";
 import type { Context, Panel } from "./context.ts";
 import { el, rebuild } from "./dom.ts";
 import { words } from "./words.ts";
-
-type Line = string | readonly RuneId[];
 
 const SHOWN = 7;
 
