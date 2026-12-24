@@ -8,6 +8,8 @@ export const LEARNING: Partial<Record<RuneId, string>> = {
   sul: "the light in that one never runs down. it's saving it up. the mark says: keep.",
   lir: "that one keeps leaning over the edge of the quilt. the mark says: far.",
   na: "it goes off all at once, and then it refuses. the mark says: not.",
+  ith: "it's brighter, and so it gets brighter, and so it gets brighter. the mark says: self.",
+  mo: "everything beside it has gone quiet. the mark says: hush.",
 };
 
 /** Narration every Keeper shares. */
@@ -23,15 +25,14 @@ export const LINES = {
   remembered: "you carved over a mark before you could read it. you remember it now.",
   letGo: "it lets go of everything it was keeping.",
   letGoOfNothing: "it lets go of nothing at all, very gracefully.",
-  grown: "there's another edge of squares along the quilt. nobody sewed them.",
-  reachedNothing: "it reaches a long way out, and brings back a handful of light.",
+  cracked: "a stone cracks, and goes dark.",
+  crackedAway: (stones: number) =>
+    stones === 1
+      ? "one of them cracked, with nobody there to calm it."
+      : `${stones} of them cracked, with nobody there to calm them.`,
+  mended: "you fill the crack with light. the stone comes back on.",
+  trembling: "the light in one of the stones is shaking. it settles a little when you polish it.",
+  clash: "two stones in one column are shouting about themselves. both of them strain.",
+  margin: (name: string, text: string) => `there's a note in the margin, from ${name}: "${text}"`,
+  noMargin: "the margins are all empty. you'd have written something.",
 } as const;
-
-/** Stones that come by themselves, once the quilt can reach them. */
-export const ARRIVING_STONES = [
-  "a stone rolls in under the gate, and stops at your foot.",
-  "a stone has turned up on the quilt. it's a bit out of breath.",
-  "a bird drops a stone on the quilt, and pretends it didn't.",
-  "there's one more stone than there was a minute ago.",
-  "a stone has come in from the lane. it was a long way.",
-];

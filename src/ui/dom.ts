@@ -56,7 +56,7 @@ export function button(label: string, onPress: () => void, className = ""): HTML
 export function holdButton(
   label: string,
   onPress: () => void,
-  { eager = false }: { eager?: boolean } = {},
+  { eager = false, className = "" }: { eager?: boolean; className?: string } = {},
 ): HTMLButtonElement {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Whether this press has already done something, so the click at the end of it doesn't. */
@@ -67,7 +67,7 @@ export function holdButton(
     onPress();
     timer = setTimeout(repeat, HOLD_EVERY_MS);
   };
-  const element = button(label, () => {});
+  const element = button(label, () => {}, className);
   element.addEventListener("click", (event) => {
     // Clicks from a keyboard have no count, and never come with a pointer.
     if (event.detail === 0 || !answered) onPress();

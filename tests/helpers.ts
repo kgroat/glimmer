@@ -15,6 +15,9 @@ export const crystal = (phrase: string, changes: Partial<Crystal> = {}): Crystal
   depth: 1,
   charge: 0,
   restUntil: 0,
+  swell: 1,
+  strain: 0,
+  cracked: false,
   cleanLine: "",
   ...changes,
 });
@@ -60,12 +63,23 @@ export function lateGame(...phrases: string[]): { game: Game; events: GameEvent[
 }
 
 /** The Child, with this laid out on the quilt, and nothing left in the garden. */
-export function childGame(...lines: string[]): { game: Game; events: GameEvent[] } {
+export const childGame = (...lines: string[]) =>
+  latticeGame(2, ["kel", "ora", "vin", "sul", "lir", "na"], lines);
+
+/** The Scholar, with this laid out on the map, and every drawer already opened. */
+export const scholarGame = (...lines: string[]) =>
+  latticeGame(3, ["kel", "ora", "vin", "sul", "lir", "na", "ith", "mo"], lines);
+
+function latticeGame(
+  keeper: number,
+  known: RuneId[],
+  lines: string[],
+): { game: Game; events: GameEvent[] } {
   const state = newGame();
   const { columns, rows, places } = latticeOf(...lines);
-  state.keeper = 2;
-  state.known = ["kel", "ora", "vin", "sul", "lir", "na"];
-  state.finds = KEEPERS[1]!.finds.length;
+  state.keeper = keeper;
+  state.known = known;
+  state.finds = KEEPERS[keeper - 1]!.finds.length;
   state.row = places.filter((place) => place !== null);
   state.nextId = places.length;
   state.lattice = { columns, rows, cells: places.map((place) => place?.id ?? null) };

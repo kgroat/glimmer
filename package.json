@@ -4,7 +4,7 @@
   "private": true,
   "description": "A finite browser idle game about a dull stone.",
   "license": "MIT",
-  "repository": "https://github.com/kgroat/Glimmer-Game",
+  "repository": "https://github.com/kgroat/glimmer",
   "type": "module",
   "scripts": {
     "dev": "vite --host",

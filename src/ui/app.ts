@@ -77,6 +77,8 @@ export class App {
     game.on((event) => {
       if (event.type === "fired") board.flash(event.id, event.burst);
       if (event.type === "released") sound.released();
+      if (event.type === "cracked") sound.cracked();
+      if (event.type === "mended") sound.mended();
       if (event.type === "chord") sound.chord(CHORDS[event.chord].runes);
       if (event.type === "message") this.#hear(event.message);
       if (event.type === "kept") sound.kept(event.hum);

@@ -61,3 +61,15 @@ describe("the second verse", () => {
     expect(matchVerse(lattice, song).length).toBe(10);
   });
 });
+
+describe("the third verse", () => {
+  it("can be played with three marks to a stone, or fewer", () => {
+    const { melody: song } = KEEPERS[2]!.verse;
+    const tight = latticeOf(
+      "mo kel ith | vin ora kel | sul kel",
+      "lir kel | na vin | ora kel ith",
+      "kel | kel | kel",
+    );
+    expect(matchVerse(tight, song)).toEqual({ length: 15, places: [0, 1, 2, 5, 4, 3] });
+  });
+});

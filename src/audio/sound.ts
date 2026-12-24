@@ -1,4 +1,5 @@
 import { type RuneId, RUNES } from "../content/runes.ts";
+import type { Voice } from "../engine/game.ts";
 
 export type Channel = "stones" | "effects" | "voice";
 export type Volumes = Record<Channel, number>;
@@ -15,6 +16,9 @@ const GLASS = [
 const HUM = [72, 74, 76, 79, 81, 84, 86, 88, 91];
 
 const hertz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
+
+/** A strained stone plays flat, by up to this many hundredths of a semitone. */
+const MOST_FLAT = 45;
 
 /** How far apart the star's words are, in seconds. */
 const WORD_GAP = 0.42;
@@ -73,24 +77,37 @@ export class Sound {
     }
   }
 
-  /** Every phrase in a column at once. Each one is quieter for the company, so it never shouts. */
-  column(phrases: readonly (readonly RuneId[])[], delayMs: number, beatMs: number): void {
-    const gain = 0.2 / Math.sqrt(phrases.length);
-    for (const [index, phrase] of phrases.entries()) {
+  /** Every stone in a column at once. Each one is quieter for the company, so it never shouts. */
+  column(voices: readonly Voice[], delayMs: number, beatMs: number): void {
+    const gain = 0.2 / Math.sqrt(voices.length);
+    for (const [index, { notes, strain }] of voices.entries()) {
       // A hair apart, like fingers on a harp.
-      this.phrase(phrase, delayMs + index * 22, beatMs, gain);
+      this.#arpeggio(notes, delayMs + index * 22, beatMs, { gain, flat: strain ** 2 * MOST_FLAT });
     }
   }
 
-  /** A crystal's phrase, as the pulse passes: its runes in order, spread over half a beat. */
-  phrase(runes: readonly RuneId[], delayMs = 0, beatMs = 1_000, gain = 0.2): void {
+  /** One stone's phrase, by itself. */
+  phrase(runes: readonly RuneId[], beatMs = 1_000): void {
+    this.#arpeggio(
+      runes.flatMap((rune) => RUNES[rune].notes),
+      0,
+      beatMs,
+      { gain: 0.2, flat: 0 },
+    );
+  }
+
+  /** Notes in order, all of them started before the next beat. */
+  #arpeggio(
+    notes: readonly number[],
+    delayMs: number,
+    beatMs: number,
+    { gain, flat }: { gain: number; flat: number },
+  ): void {
     const start = this.#in(delayMs);
     if (start === null || start < this.#hushUntil) return;
-    const gap = beatMs / 2_000;
-    for (const [index, rune] of runes.entries()) {
-      for (const note of RUNES[rune].notes) {
-        this.#ring("stones", note, start + index * gap, { gain, ring: 2.2 });
-      }
+    const gap = beatMs / 1_000 / Math.max(2, notes.length);
+    for (const [index, note] of notes.entries()) {
+      this.#ring("stones", note - flat / 100, start + index * gap, { gain, ring: 2.2 });
     }
   }
 
@@ -188,6 +205,25 @@ export class Sound {
     if (start === null) return;
     this.#ring("effects", 55, start, { gain: 0.13, ring: 0.35, bend: -3 });
     this.#ring("effects", 54, start + 0.12, { gain: 0.1, ring: 0.45, bend: -5 });
+  }
+
+  /** A stone cracking: a small plate, in another room. */
+  cracked(): void {
+    const start = this.#in(0);
+    if (start === null) return;
+    for (const [index, note] of [95, 90, 83].entries()) {
+      this.#ring("effects", note, start + index * 0.045, { gain: 0.08, ring: 0.3, bend: -2 });
+    }
+    this.#ring("effects", 47, start, { gain: 0.14, ring: 0.6, bend: -4 });
+  }
+
+  /** The crack closing, a note at a time. */
+  mended(): void {
+    const start = this.#in(0);
+    if (start === null) return;
+    for (const [index, note] of [67, 71, 72].entries()) {
+      this.#ring("effects", note, start + index * 0.11, { gain: 0.1, ring: 1.6 });
+    }
   }
 
   /** One note, for scenes. */

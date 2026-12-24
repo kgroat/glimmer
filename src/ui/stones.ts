@@ -1,11 +1,11 @@
 import type { RuneId } from "../content/runes.ts";
 import { columnOf } from "../engine/board.ts";
 import { formatNumber } from "../engine/format.ts";
-import { chordOf } from "../engine/light.ts";
+import { chordOf, isClashing } from "../engine/light.ts";
 import type { Crystal } from "../engine/state.ts";
 import type { Context, Panel } from "./context.ts";
 import { button, el, rebuild, setText, show } from "./dom.ts";
-import { glyph, sprite } from "./pixels.ts";
+import { crack, glyph, sprite } from "./pixels.ts";
 
 /** Distance a pointer has to travel before a press becomes a drag. */
 const DRAG_FROM = 8;
@@ -132,15 +132,22 @@ export function stones({ game, refresh }: Context): Stones {
         cell.classList.toggle("selected", places.length > 1 && crystal.id === selected);
         cell.setAttribute("aria-pressed", String(crystal.id === selected));
         drawCrystal(cell, crystal, known);
+        // In whole steps, so the page only changes when there's something to see.
+        cell.style.setProperty("--strain", String(Math.floor(crystal.strain * 16) / 16));
+        cell.classList.toggle("strained", crystal.strain >= 0.5);
+        cell.classList.toggle("breaking", crystal.strain >= 0.8);
       }
 
       show(chords, lattice !== null);
       show(totals, kept > 0 || game.isReaching);
       if (!lattice) return;
-      const heard = Array.from({ length: columns }, (_, column) =>
-        chordOf(columnOf(game.board, column)),
+      const heard = Array.from({ length: columns }, (_, column) => {
+        const together = columnOf(game.board, column);
+        return isClashing(together) ? "clash" : (chordOf(together) ?? "");
+      });
+      rebuild(chords, heard.join(), () =>
+        heard.map((name) => el("span", { class: name === "clash" ? "clash" : "" }, name)),
       );
-      rebuild(chords, heard.join(), () => heard.map((chord) => el("span", {}, chord ?? "")));
       for (const [column, label] of [...chords.children].entries()) {
         label.classList.toggle("now", column === pulse);
       }
@@ -164,22 +171,25 @@ export function stones({ game, refresh }: Context): Stones {
 
 /** One crystal: its body, and whatever is carved into it. */
 export function drawCrystal(cell: HTMLElement, crystal: Crystal, known: readonly RuneId[]): void {
-  const { shape, awake, phrase, depth } = crystal;
+  const { shape, awake, phrase, depth, cracked } = crystal;
   const muddy = crystal.grime > 0;
   const glow = depth >= 20 ? "deepest" : depth >= 10 ? "deep" : "";
-  const key = JSON.stringify([shape, muddy, awake, phrase, glow, known]);
+  const key = JSON.stringify([shape, muddy, awake, cracked, phrase, glow, known]);
+  cell.classList.toggle("cracked", cracked);
   cell.classList.toggle("muddy", muddy);
   cell.classList.toggle("awake", awake);
   cell.classList.toggle("deep", glow === "deep");
   cell.classList.toggle("deepest", glow === "deepest");
   rebuild(cell, key, () => [
     sprite(muddy ? "mud" : shape),
+    cracked && crack(),
     el(
       "span",
-      { class: "marks" },
+      { class: phrase.length > 2 ? "marks three" : "marks" },
       ...(muddy ? [] : phrase.map((rune) => glyph(rune, known.includes(rune)))),
       muddy && el("span", { class: "unseen" }, "a muddy stone"),
       !muddy && phrase.length === 0 && el("span", { class: "unseen" }, "a blank stone"),
+      cracked && el("span", { class: "unseen" }, "cracked"),
     ),
   ]);
 }

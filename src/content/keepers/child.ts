@@ -80,7 +80,7 @@ const finds: readonly Find[] = [
   {
     cost: 1_500_000,
     line: "a comb with most of its teeth. you can go over a whole column at once.",
-    comb: true,
+    comb: "column",
   },
   {
     cost: 4_000_000,
@@ -274,13 +274,34 @@ const questions: Readonly<Record<string, Question>> = {
 /** Verse two. Hums while working, so the star copies more and says more. */
 export const CHILD: Keeper = {
   name: "the child",
-  quirk: { echoCarve: 0.6, echoDeepen: 0.2, tryEveryMs: 3 * 60_000, humFloor: 3 },
+  quirk: {
+    echoCarve: 0.6,
+    echoDeepen: 0.2,
+    tryEveryMs: 3 * 60_000,
+    humFloor: 3,
+    polish: 1,
+    study: 1,
+    trial: 1,
+  },
+  firstTrace: 50,
   place: {
     arrive: "a garden, gone wild. you start with the nearest bit.",
     name: "the garden.",
     idle: "mud, mostly. it goes down a long way.",
     verb: "dig",
     done: "only worms now. you say sorry to each of them.",
+    reach: {
+      most: { columns: 5, rows: 4 },
+      arriving: [
+        "a stone rolls in under the gate, and stops at your foot.",
+        "a stone has turned up on the quilt. it's a bit out of breath.",
+        "a bird drops a stone on the quilt, and pretends it didn't.",
+        "there's one more stone than there was a minute ago.",
+        "a stone has come in from the lane. it was a long way.",
+      ],
+      grown: "there's another edge of squares along the quilt. nobody sewed them.",
+      nothing: "it reaches a long way out, and brings back a handful of light.",
+    },
   },
   words: {
     traced: "you follow the groove with a small finger. the stone wakes, as if it knew you'd come.",

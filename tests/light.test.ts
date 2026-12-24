@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { TUNING } from "../src/content/tuning.ts";
-import { chordOf, depthPower, lightPerBeat, skyStrength } from "../src/engine/light.ts";
+import {
+  chordOf,
+  depthPower,
+  isClashing,
+  lightPerBeat,
+  skyCalm,
+  skyStrength,
+  tensionOf,
+} from "../src/engine/light.ts";
 import { columnOf } from "../src/engine/board.ts";
 import { boardOfRow, crystal, latticeOf } from "./helpers.ts";
 
@@ -75,5 +83,71 @@ describe("light on a lattice", () => {
 
   it("has no chords in a row", () => {
     expect(lightPerBeat(boardOfRow("kel", "kel"))).toEqual([1, 1]);
+  });
+});
+
+describe("the marks for self and hush", () => {
+  it("sound the same as again to a column", () => {
+    expect(chordOf([crystal("mo kel ith"), crystal("vin ora")])).toBe("home");
+    expect(chordOf([crystal("ith"), crystal("vin ora")])).toBe("home");
+    expect(chordOf([crystal("mo"), crystal("ora sul")])).toBe("dusk");
+  });
+
+  it("clash when two stones in a column feed themselves, and break its harmony", () => {
+    const one = [crystal("ora kel ith"), crystal("vin kel")];
+    const two = [crystal("ora kel ith"), crystal("vin kel ith")];
+    const gentle = [crystal("ora kel ith"), crystal("mo kel ith"), crystal("vin kel")];
+    expect([isClashing(one), chordOf(one)]).toEqual([false, "home"]);
+    expect([isClashing(two), chordOf(two)]).toEqual([true, null]);
+    expect([isClashing(gentle), chordOf(gentle)]).toEqual([false, "home"]);
+  });
+
+  it("need five stones for the whole scale", () => {
+    const column = ["kel", "ora", "vin", "sul", "lir"].map((phrase) => crystal(phrase));
+    expect(chordOf(column)).toBe("whole");
+    expect(chordOf([crystal("kel ora vin"), crystal("sul lir")])).toBeNull();
+  });
+});
+
+describe("a stone that has grown", () => {
+  it("gives that many times the light, its neighbors' included", () => {
+    const board = latticeOf("vin kel | kel ith", "blank | blank");
+    board.places[1]!.swell = 3;
+    expect(lightPerBeat(board)).toEqual([1, 6, 0, 0]);
+  });
+});
+
+describe("strain", () => {
+  const { strain = 0 } = { strain: tensionOf(latticeOf("kel ith | kel", "kel | sul"))[0]!.strain };
+  const strainIn = (...lines: string[]) => tensionOf(latticeOf(...lines))[0]!.strain / strain;
+
+  it("only comes from stones that feed themselves, or get woken up", () => {
+    expect(tensionOf(latticeOf("ora kel | vin kel", "sul | na kel")).map((t) => t.strain)).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(strain).toBeGreaterThan(0);
+    expect(tensionOf(latticeOf("kel | na mo"))[0]!.strain).toBeGreaterThan(0);
+    expect(strainIn("mo kel ith | kel", "kel | sul")).toBe(0);
+  });
+
+  it("is halved by harmony and doubled by a clash", () => {
+    expect(strainIn("kel ith | kel", "vin ora | sul")).toBe(TUNING.chordStrain);
+    expect(strainIn("kel ith | kel", "kel ith | sul")).toBe(TUNING.clashStrain);
+  });
+
+  it("is calmed by hush, beside it or along its row", () => {
+    const calmOf = (...lines: string[]) => tensionOf(latticeOf(...lines)).map(({ calm }) => calm);
+    const [beside = 0, itself = 0, , diagonal] = calmOf("kel ith | mo", "kel | kel");
+    expect(beside).toBeGreaterThan(0);
+    expect(itself).toBe(beside);
+    expect(diagonal).toBe(beside);
+    const row = calmOf("kel ith | kel | kel | lir mo", "kel | kel | kel | kel");
+    expect(row.slice(0, 4).every((calm) => calm > 0)).toBe(true);
+    expect(row.slice(4)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("is eased for good by the Scholar's stars", () => {
+    const sky = [{ verse: 3, brightness: 5, stars: [], slots: 25 }];
+    expect(skyCalm(sky)).toBeCloseTo(0.6);
   });
 });

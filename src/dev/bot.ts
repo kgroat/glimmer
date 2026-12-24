@@ -1,9 +1,9 @@
+import { HINTS, runesOf, spellOf } from "../content/grammar.ts";
 import { phraseKey, type RuneId } from "../content/runes.ts";
-import { SPELLS } from "../content/spells.ts";
 import { TUNING } from "../content/tuning.ts";
-import { type Board, besides } from "../engine/board.ts";
+import { type Board, besides, columnOf } from "../engine/board.ts";
 import { type Game, isBlank, isDormant } from "../engine/game.ts";
-import { spellOf } from "../engine/light.ts";
+import { isClashing } from "../engine/light.ts";
 import type { Crystal } from "../engine/state.ts";
 
 export interface BotStyle {
@@ -15,14 +15,26 @@ export interface BotStyle {
   readonly checkEvery: number;
   /** Polishes once for every pulse, instead of as fast as possible. */
   readonly inTime?: boolean;
+  /** How far it expects to get a stone that strains before it cracks. */
+  readonly nerve: number;
 }
 
 export const STYLES = {
-  active: { clicks: 4, attention: 0.6, checkEvery: 4 },
-  musical: { clicks: 4, attention: 0.6, checkEvery: 4, inTime: true },
-  casual: { clicks: 3, attention: 0.25, checkEvery: 15 },
-  idle: { clicks: 2, attention: 0.05, checkEvery: 60 },
+  active: { clicks: 4, attention: 0.6, checkEvery: 4, nerve: 5 },
+  musical: { clicks: 4, attention: 0.6, checkEvery: 4, inTime: true, nerve: 6 },
+  casual: { clicks: 3, attention: 0.25, checkEvery: 15, nerve: 2.5 },
+  idle: { clicks: 2, attention: 0.05, checkEvery: 60, nerve: 1 },
 } as const satisfies Record<string, BotStyle>;
+
+/** Phrases a curious player tries, besides the ones the star hints at. */
+const CURIOUS = [
+  ...HINTS,
+  "ora vin kel",
+  "vin kel ith",
+  "ora vin ora",
+  "na ora kel",
+  "lir vin kel",
+];
 
 const STEP_MS = 250;
 /** How often it wonders whether its stones could say something better. */
@@ -95,10 +107,14 @@ export class Bot {
     if (muddy) game.select(muddy.id);
     const dormant = state.row.find(isDormant);
     if (dormant) game.trace(dormant.id);
+    for (const crystal of state.row) if (crystal.cracked) game.mend(crystal.id);
+    // Polishing calms the stone in hand, so it holds whichever one needs it most.
+    const tense = state.row.toSorted((a, b) => b.strain - a.strain)[0]!;
+    if (!muddy && tense.strain > 0.3) game.select(tense.id);
 
     if (game.has("call")) return this.#arrangeVerse();
     const blank = state.row.find(isBlank);
-    if (blank) game.carve(blank.id, this.#best(blank));
+    if (blank) game.carve(blank.id, this.#best(blank, state.glimmer));
     game.search();
     if (this.#sinceRearranging >= REARRANGE_MS) {
       this.#sinceRearranging = 0;
@@ -110,16 +126,16 @@ export class Bot {
   /** Spells it has seen work. It finds the others by trying them, now and then. */
   #known(): RuneId[][] {
     return this.#game.state.spells
-      .map((key) => key.split(" ") as RuneId[])
-      .filter((phrase) => !spellOf(phrase)?.release);
+      .map(runesOf)
+      .filter((phrase) => phrase.length <= this.#game.phraseLength && !spellOf(phrase)?.release);
   }
 
   /** Spends a little on a phrase nobody has tried. */
   #experiment(): void {
     const { state } = this.#game;
-    const untried = Object.keys(SPELLS)
-      .filter((key) => !state.spells.includes(key))
-      .map((key) => key.split(" ") as RuneId[])
+    const untried = CURIOUS.filter((key) => !state.spells.includes(key))
+      .map(runesOf)
+      .filter((phrase) => phrase.length <= this.#game.phraseLength)
       .filter((phrase) => phrase.every((rune) => state.known.includes(rune)))
       .find((phrase) => this.#game.carveCost(phrase) < state.glimmer * 0.1);
     const subject = state.row.find((crystal) => crystal.awake && phraseKey(crystal.phrase) !== "");
@@ -129,8 +145,8 @@ export class Bot {
     if (!spellOf(untried)?.release) this.#game.carve(subject.id, before);
   }
 
-  /** The phrase that would do the most good on this crystal. */
-  #best(crystal: Crystal): RuneId[] {
+  /** The phrase that would do the most good on this crystal, for no more than this. */
+  #best(crystal: Crystal, budget: number): RuneId[] {
     const game = this.#game;
     const { state } = game;
     const others = state.row.filter((other) => other !== crystal);
@@ -139,15 +155,32 @@ export class Bot {
     if (state.lattice && state.known.includes("lir") && !has("reach")) return ["lir", "kel"];
     if (state.lattice && state.known.includes("sul") && !has("keep")) return ["ora", "sul"];
 
-    const { phrase, awake } = crystal;
     let best: { phrase: RuneId[]; total: number } = { phrase: ["kel"], total: -1 };
     for (const option of this.#known()) {
-      Object.assign(crystal, { phrase: option, awake: true });
-      const total = game.totalPerBeat;
+      if (game.carveCost(option) > budget) continue;
+      const total = this.#worth(crystal, option);
       if (total > best.total) best = { phrase: option, total };
     }
-    Object.assign(crystal, { phrase, awake });
     return best.phrase;
+  }
+
+  /** What all the stones would give with this phrase here, once it's had time to grow. */
+  #worth(crystal: Crystal, option: RuneId[]): number {
+    const game = this.#game;
+    const { phrase, awake, swell } = crystal;
+    const { swell: growth, strain } = spellOf(option) ?? {};
+    Object.assign(crystal, { phrase: option, awake: true });
+    const clashing = strain && isClashing(this.#columnOf(crystal));
+    const nerve = clashing ? 1 : this.#style.nerve;
+    crystal.swell = strain ? nerve : (growth?.most ?? 1) * (growth ? 0.8 : 1);
+    const total = game.totalPerBeat;
+    Object.assign(crystal, { phrase, awake, swell });
+    return total;
+  }
+
+  #columnOf(crystal: Crystal): Crystal[] {
+    const { board } = this.#game;
+    return columnOf(board, board.places.indexOf(crystal) % board.columns);
   }
 
   /** Lets go of what's been kept, and carves something better wherever that's cheap. */
@@ -162,14 +195,9 @@ export class Bot {
     for (const crystal of state.row) {
       const spell = spellOf(crystal.phrase);
       if (!crystal.awake || spell?.keep || spell?.reach) continue;
-      const before = game.totalPerBeat;
-      const best = this.#best(crystal);
-      if (game.carveCost(best) > state.glimmer * 0.1) continue;
-      const { phrase } = crystal;
-      crystal.phrase = best;
-      const after = game.totalPerBeat;
-      crystal.phrase = phrase;
-      if (after > before * 1.02) game.carve(crystal.id, best);
+      const best = this.#best(crystal, state.glimmer * 0.1);
+      const gain = this.#worth(crystal, best) / this.#worth(crystal, crystal.phrase);
+      if (gain > 1.02) game.carve(crystal.id, best);
     }
   }
 
@@ -197,7 +225,7 @@ export class Bot {
   #arrangeVerse(): void {
     const game = this.#game;
     if (game.canSing) return;
-    const phrases = split(game.verse?.melody ?? []);
+    const phrases = split(game.verse?.melody ?? [], game.phraseLength);
     const path = pathOf(game.board, phrases?.length ?? 0);
     if (!phrases || !path) return;
     for (const [index, place] of path.entries()) {
@@ -210,12 +238,12 @@ export class Bot {
   }
 }
 
-function split(melody: readonly RuneId[]): RuneId[][] | null {
+function split(melody: readonly RuneId[], most: number): RuneId[][] | null {
   if (melody.length === 0) return [];
-  for (const length of [2, 1]) {
+  for (const length of [3, 2, 1]) {
     const phrase = melody.slice(0, length);
-    if (phrase.length < length || !spellOf(phrase)) continue;
-    const rest = split(melody.slice(length));
+    if (length > most || phrase.length < length || !spellOf(phrase)) continue;
+    const rest = split(melody.slice(length), most);
     if (rest) return [phrase, ...rest];
   }
   return null;

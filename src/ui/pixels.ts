@@ -1,5 +1,5 @@
 import { type RuneId, RUNES } from "../content/runes.ts";
-import { SPRITES } from "../content/sprites.ts";
+import { CRACK, SPRITES } from "../content/sprites.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -42,6 +42,13 @@ export function glyph(rune: RuneId, known: boolean): SVGSVGElement {
 
 export function sprite(name: keyof typeof SPRITES): SVGSVGElement {
   const svg = drawPixels(SPRITES[name], "sprite");
+  svg.setAttribute("aria-hidden", "true");
+  return svg;
+}
+
+/** The seam across a broken stone. It's laid over the stone's own drawing. */
+export function crack(): SVGSVGElement {
+  const svg = drawPixels(CRACK, "sprite seam");
   svg.setAttribute("aria-hidden", "true");
   return svg;
 }

@@ -1,7 +1,7 @@
 import { type Chord, CHORDS } from "../content/chords.ts";
+import { runesOf, spellOf } from "../content/grammar.ts";
 import { KEEPER_NAMES } from "../content/keepers/index.ts";
 import { readAloud, type RuneId, RUNES, WORKING_RUNES } from "../content/runes.ts";
-import { SPELLS } from "../content/spells.ts";
 import type { LogEntry } from "../engine/state.ts";
 import type { Context, Panel } from "./context.ts";
 import { button, el, rebuild, setText, show } from "./dom.ts";
@@ -10,8 +10,6 @@ import { words } from "./words.ts";
 
 const PAGES = ["marks", "spells", "notes", "the back"] as const;
 type Page = (typeof PAGES)[number];
-
-const runesOf = (key: string): RuneId[] => key.split(" ") as RuneId[];
 
 /** Everything worth remembering. It's the one thing every Keeper hands to the next. */
 export function notebook({ game, refresh }: Context): Panel {
@@ -103,7 +101,7 @@ export function notebook({ game, refresh }: Context): Panel {
     rebuild(spells, JSON.stringify([state.spells, state.chords, state.fizzles]), () => [
       heading("what they do together"),
       ...state.spells.map((key) =>
-        entry(runesOf(key), `${readAloud(runesOf(key))}.`, SPELLS[key]?.effect),
+        entry(runesOf(key), `${readAloud(runesOf(key))}.`, spellOf(runesOf(key))?.effect),
       ),
       state.chords.length > 0 && heading("columns that ring"),
       ...state.chords.map((id) => {

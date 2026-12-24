@@ -6,7 +6,7 @@ import { button, el, holdButton, rebuild, setText, show } from "./dom.ts";
 
 /**
  * [polish] is always here. Beside it is the verb for whatever comes next, which changes as the
- * game goes on: trace, carve, tune, sing.
+ * game goes on: trace, carve, mend, tune, sing.
  */
 export function actions({ game, sound, refresh }: Context): Panel {
   let next: () => void = () => {};
@@ -44,6 +44,16 @@ export function actions({ game, sound, refresh }: Context): Panel {
       return {
         label: `trace · ${formatNumber(cost)}`,
         press: () => game.trace(dormant.id),
+        ready: state.glimmer >= cost,
+        magic: true,
+      };
+    }
+    const cracked = state.row.find((crystal) => crystal.cracked);
+    if (cracked) {
+      const cost = game.mendCost(cracked);
+      return {
+        label: `mend · ${formatNumber(cost)}`,
+        press: () => game.mend(cracked.id),
         ready: state.glimmer >= cost,
         magic: true,
       };

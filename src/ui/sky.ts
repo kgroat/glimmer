@@ -11,10 +11,10 @@ const DISTANT = Array.from({ length: 46 }, (_, index) => ({
 /**
  * Where a crystal belongs in the sky, as a percentage of the screen. Verse one was a row, so its
  * notes sit at their own height, like sheet music. Later verses keep the shape of their lattice,
- * below it.
+ * each one below the last.
  */
 export function starPlace(
-  { slots, rows = 1 }: Pick<Constellation, "slots" | "rows">,
+  { slots, rows = 1, verse }: Pick<Constellation, "slots" | "rows" | "verse">,
   slot: number,
   phrase: readonly RuneId[],
 ) {
@@ -31,14 +31,19 @@ export function starPlace(
   const row = Math.floor(slot / columns);
   return {
     x: 24 + (52 * column) / Math.max(1, columns - 1) + (row % 2) * 4 - 2,
-    y: 30 + (17 * row) / Math.max(1, rows - 1) - (note - 60) * 0.12 + (column % 2) * 1.5,
+    y:
+      30 +
+      (verse - 2) * 20 +
+      ((verse > 2 ? 14 : 17) * row) / Math.max(1, rows - 1) -
+      (note - 60) * 0.12 +
+      (column % 2) * 1.5,
   };
 }
 
 /** The night, drawn in CSS. It doesn't exist until the first verse has been sung. */
 export function sky(): { element: HTMLElement; render(verses: readonly Constellation[]): void } {
   const distant = DISTANT.map(({ x, y }) => put(el("i", { class: "distant" }), x, y));
-  const risen = el("div");
+  const risen = el("div", { class: "risen-stars" });
   const element = el("div", { class: "sky", aria: { hidden: "true" } }, ...distant, risen);
   /** Each verse is drawn once, so the old ones hold still while a new one arrives. */
   const drawn = new Map<string, HTMLElement>();

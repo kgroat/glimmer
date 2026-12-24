@@ -1,12 +1,13 @@
 import type { Message } from "../messages.ts";
 import { CHILD } from "./child.ts";
 import { FINDER } from "./finder.ts";
+import { SCHOLAR } from "./scholar.ts";
 import type { Keeper } from "./types.ts";
 
 export type * from "./types.ts";
 
 /** One verse each, in order. The game rests after the last one that's written. */
-export const KEEPERS: readonly Keeper[] = [FINDER, CHILD];
+export const KEEPERS: readonly Keeper[] = [FINDER, CHILD, SCHOLAR];
 
 /** Whose handwriting is in the notebook, including the ones who haven't come yet. */
 export const KEEPER_NAMES = ["the finder", "the child", "the scholar", "the cat", "you"] as const;
@@ -28,6 +29,13 @@ export const ARRIVALS: readonly {
     says: {
       runes: ["small", "?"],
       line: "it flickers, and waits for someone to hum.",
+    },
+  },
+  {
+    lines: ["a dull stone.", "something small and heavy sits down on it, and stays."],
+    says: {
+      runes: ["warm", "?"],
+      line: "it flickers. nobody has ever sat on it before.",
     },
   },
 ];

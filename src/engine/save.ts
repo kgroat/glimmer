@@ -1,6 +1,6 @@
 import { type GameState, newGame } from "./state.ts";
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 interface SaveFile {
   readonly game: "glimmer";
@@ -25,6 +25,11 @@ const MIGRATIONS: Record<number, (state: never) => unknown> = {
       row: state.row.map((crystal) => ({ ...crystal, restUntil: 0 })),
     };
   },
+  // Stones learned to grow, and to crack.
+  3: (state: { row: object[] }) => ({
+    ...state,
+    row: state.row.map((crystal) => ({ ...crystal, swell: 1, strain: 0, cracked: false })),
+  }),
 };
 
 export function serialize(state: GameState, now: number): string {

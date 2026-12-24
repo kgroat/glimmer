@@ -71,7 +71,7 @@ export async function playSinging({
   void say(first);
   await wait(1_800);
   for (const [index, place] of path.entries()) {
-    sound.phrase(board.places[place]?.phrase ?? [], 0, NOTE_MS);
+    sound.phrase(board.places[place]?.phrase ?? [], NOTE_MS);
     cells[place]?.classList.add("singing");
     if (index === Math.floor(path.length / 2))
       for (const line of others) void say(line, NOTE_MS * 4);

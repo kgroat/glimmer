@@ -19,6 +19,12 @@ export interface Crystal {
   charge: number;
   /** For crystals that burst: the beat they've rested until. */
   restUntil: number;
+  /** For crystals that feed themselves: how many times over they've grown. */
+  swell: number;
+  /** How close it is to cracking, from 0 to 1. */
+  strain: number;
+  /** A cracked crystal is dark and silent until it's mended. It keeps its marks and its depth. */
+  cracked: boolean;
   /** Told once, when the last of the mud comes off. */
   cleanLine: string;
 }
@@ -79,6 +85,10 @@ export interface Run {
   /** Progress toward the next thing the lattice reaches, and how many it has reached so far. */
   reach: number;
   reached: number;
+  /** How many stones have cracked. */
+  cracks: number;
+  /** The last thing the player carved that worked. */
+  carving: RuneId[];
   /** The beat the star got carried away on, if it still is. */
   surgeFrom: number | null;
   /** What the star has asked and is waiting to hear about. */
@@ -143,6 +153,9 @@ export function newRun(): Run {
         depth: 1,
         charge: 0,
         restUntil: 0,
+        swell: 1,
+        strain: 0,
+        cracked: false,
         cleanLine: "",
       },
     ],
@@ -154,6 +167,8 @@ export function newRun(): Run {
     kept: 0,
     reach: 0,
     reached: 0,
+    cracks: 0,
+    carving: [],
     surgeFrom: null,
     question: null,
     seen: {},

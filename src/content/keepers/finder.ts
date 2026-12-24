@@ -157,7 +157,16 @@ const story: readonly StoryBeat[] = [
 /** Verse one. Learns everything for the first time. */
 export const FINDER: Keeper = {
   name: "the finder",
-  quirk: { echoCarve: 0.25, echoDeepen: 0.08, tryEveryMs: 5 * 60_000, humFloor: 0 },
+  quirk: {
+    echoCarve: 0.25,
+    echoDeepen: 0.08,
+    tryEveryMs: 5 * 60_000,
+    humFloor: 0,
+    polish: 1,
+    study: 1,
+    trial: 1,
+  },
+  firstTrace: 50,
   place: {
     arrive: "a riverbed. there are other stones.",
     name: "the riverbed.",

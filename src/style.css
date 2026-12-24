@@ -390,6 +390,18 @@ button:has(> .hum) {
   gap: 2px;
 }
 
+/* Three marks are smaller, so they fit side by side on any stone. */
+.marks.three {
+  --glyph: 1px;
+  gap: 5px;
+  align-items: center;
+  min-height: 30px;
+}
+
+.row.alone .marks.three {
+  --glyph: 2px;
+}
+
 /* Squares of a quilt, alternating. */
 .lattice .crystal {
   background: #ffffff05;
@@ -422,6 +434,10 @@ button:has(> .hum) {
 
 .chords .now {
   border-color: var(--magic-glow);
+}
+
+.chords .clash {
+  color: #9b74ec;
 }
 
 .totals {
@@ -470,6 +486,52 @@ button.crystal {
 
 .crystal.in-verse {
   background: #2b125080;
+}
+
+/* How close a stone is to cracking: a thin line that fills up over it. */
+.crystal::before {
+  content: "";
+  position: absolute;
+  inset: 2px 8px auto;
+  height: 3px;
+  background: var(--magic-glow);
+  transform: scaleX(var(--strain, 0));
+  transform-origin: left;
+}
+
+@keyframes tremble {
+  0%,
+  70%,
+  100% {
+    opacity: 1;
+  }
+  75%,
+  90% {
+    opacity: 0.55;
+  }
+}
+
+.strained .sprite {
+  animation: tremble 1.9s steps(1) infinite;
+}
+
+.breaking .sprite {
+  animation-duration: 0.7s;
+}
+
+.breaking::before {
+  background: var(--magic-bright);
+}
+
+/* Dark, with a seam across it. The marks are still there, waiting. */
+.crystal.cracked .marks {
+  opacity: 0.35;
+}
+
+.seam {
+  position: absolute;
+  fill: var(--text);
+  opacity: 0.8;
 }
 
 .crystal.dragging {
@@ -522,7 +584,7 @@ footer.panel {
   margin-top: 8px;
 }
 
-.word.asking {
+.word.asking:not(:first-child) {
   margin-left: -8px;
 }
 
@@ -711,6 +773,17 @@ textarea::placeholder {
   height: 3px;
 }
 
+/* The verses stay behind the words, except when there's nothing to do but look at them. */
+.risen-stars {
+  opacity: 0.4;
+  transition: opacity 3s steps(12);
+}
+
+.resting .risen-stars,
+.in-scene .risen-stars {
+  opacity: 1;
+}
+
 .distant {
   background: #4b2f86;
 }
@@ -765,7 +838,7 @@ textarea::placeholder {
 
 /* Between verses there's nothing to press, so the words move down and leave the sky alone. */
 .resting main {
-  padding-top: calc(12svh + 20svh * var(--verses));
+  padding-top: min(12svh + 20svh * var(--verses), 70svh);
 }
 
 /* On a phone that's taller than the screen, so the sky moves with the words, not behind them. */

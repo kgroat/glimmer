@@ -7,12 +7,15 @@ export interface Keeper {
   /** How the notebook refers to them. */
   readonly name: string;
   readonly quirk: Quirk;
+  /** Glimmer to trace the first mark. */
+  readonly firstTrace: number;
   readonly place: Place;
   readonly words: Words;
   /** What turns up, in order. The player never sees what's next, only what it costs. */
   readonly finds: readonly Find[];
   readonly story: readonly StoryBeat[];
   readonly questions?: Readonly<Record<string, Question>>;
+  readonly memories?: Readonly<Record<string, Memory>>;
   readonly verse: Verse;
 }
 
@@ -25,6 +28,12 @@ export interface Quirk {
   readonly tryEveryMs: number;
   /** The hum never gets quieter than this. */
   readonly humFloor: number;
+  /** Multiplies what a polish is worth. */
+  readonly polish: number;
+  /** Multiplies how fast they work out what a mark means. */
+  readonly study: number;
+  /** Multiplies the cost of carving something nobody has tried. */
+  readonly trial: number;
 }
 
 /** Where this Keeper finds stones. */
@@ -37,12 +46,26 @@ export interface Place {
   readonly verb: string;
   /** Shown once there's nothing left to find. */
   readonly done: string;
+  /** What happens when the lattice reaches for more. A Keeper without one never has a lattice. */
+  readonly reach?: Reach;
+}
+
+export interface Reach {
+  /** As big as the lattice gets. */
+  readonly most: Size;
+  /** Told, in turn, when a stone comes by itself. */
+  readonly arriving: readonly string[];
+  readonly grown: string;
+  /** Told when there's nowhere left to grow. */
+  readonly nothing: string;
 }
 
 export interface Words {
   readonly traced: string;
   readonly carved: string;
   readonly echo: string;
+  /** The first time a stone cracks. */
+  readonly cracked?: string;
   /** Notes in this Keeper's own hand, written when these things happen. */
   readonly notes: Readonly<Record<string, string>>;
 }
@@ -65,8 +88,16 @@ export interface Find {
   readonly deepenCost?: number;
   /** Adds to what every harmony multiplies by. */
   readonly harmony?: number;
-  /** Lets the player go over a whole column of stones at once. */
-  readonly comb?: boolean;
+  /** Lets the player go over a whole column of stones at once, or all of them. */
+  readonly comb?: "column" | "all";
+  /** New limit on how many marks fit on a stone. */
+  readonly marks?: number;
+  /** Lets the player carve the last thing they carved again, in one go. */
+  readonly stamp?: boolean;
+  /** Multiplies what it costs to mend a stone. */
+  readonly mendCost?: number;
+  /** Multiplies how fast stones strain. */
+  readonly strain?: number;
   /** Turns the row of stones into a lattice this big. */
   readonly lattice?: Size;
   /** A story flag, for finds that start something. */
@@ -106,6 +137,10 @@ export interface StoryBeat {
   readonly shows?: readonly Word[];
   /** The star asks one of the Keeper's `questions`. */
   readonly asks?: string;
+  /** The star remembers how an earlier Keeper answered one of its questions. */
+  readonly recalls?: string;
+  /** The Keeper reads something the player wrote in the notebook in an earlier life. */
+  readonly margins?: boolean;
   /** A story rune whose meaning comes clear. */
   readonly teaches?: RuneId;
   /** Something the Keeper writes in the notebook. */
@@ -128,6 +163,17 @@ export interface Question {
 export interface Answer {
   readonly label: string;
   readonly line: string;
+  /** What the star says back. */
+  readonly says?: readonly Word[];
+}
+
+/** What the star does when it thinks of an answer it got once, long ago. */
+export interface Memory {
+  readonly runes: readonly Word[];
+  /** One for each answer, in the same order as the question had them. */
+  readonly lines: readonly string[];
+  /** For when nobody ever answered. */
+  readonly unanswered: string;
 }
 
 /** Singing its verse ends a Keeper's life. */
@@ -139,7 +185,7 @@ export interface Verse {
   /** Total glimmer in one life for the second level of brightness. Each level after needs double. */
   readonly brightnessBase: number;
   /** What its constellation makes stronger, for every Keeper after. */
-  readonly gift: "kel" | "harmony";
+  readonly gift: "kel" | "harmony" | "calm";
   /** Told while the stones play the verse. */
   readonly singing: readonly string[];
   /** Told as the stars settle into the sky. */

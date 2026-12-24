@@ -6,7 +6,7 @@ import { TUNING } from "../src/content/tuning.ts";
 import { Bot, type BotStyle, STYLES } from "../src/dev/bot.ts";
 import { Game } from "../src/engine/game.ts";
 import { newGame, STONE_ID } from "../src/engine/state.ts";
-import { childGame, lateGame } from "./helpers.ts";
+import { childGame, lateGame, scholarGame } from "./helpers.ts";
 
 const SONG = ["kel", "ora kel", "vin kel", "vin ora", "kel kel"] as const;
 
@@ -42,7 +42,7 @@ describe("the opening", () => {
     expect(game.state.glimmer).toBe(60);
     expect(game.trace(STONE_ID)).toBe(true);
     beats(game, 10);
-    expect(game.state.glimmer).toBe(60 - TUNING.firstTrace + 10);
+    expect(game.state.glimmer).toBe(60 - KEEPERS[0]!.firstTrace + 10);
   });
 
   it("teaches kel after enough beats", () => {
@@ -232,6 +232,26 @@ describe("the star", () => {
     );
     expect(said).toHaveLength(5);
     expect(real).toHaveLength(3);
+  });
+});
+
+describe("a hint nobody takes", () => {
+  const hintsIn = (minutes: number) => {
+    const { game } = childGame("kel | kel", "kel | kel");
+    game.state.spells = Object.keys(SPELLS);
+    game.state.chords = ["home", "dusk"];
+    for (let minute = 0; minute < minutes; minute++) game.update(60_000);
+    const said = game.state.log.map(({ runes }) => runes.join(" "));
+    const given = (id: ChordId) => said.filter((key) => key === CHORDS[id].runes.join(" ")).length;
+    return { road: given("road"), wonder: given("wonder") };
+  };
+
+  it("takes turns with the others", () => {
+    expect(hintsIn(12)).toEqual({ road: 1, wonder: 1 });
+  });
+
+  it("is left alone after the third time", () => {
+    expect(hintsIn(120)).toEqual({ road: 3, wonder: 3 });
   });
 });
 
@@ -505,6 +525,205 @@ describe("humming", () => {
   });
 });
 
+describe("a stone that feeds itself", () => {
+  const alone = () => scholarGame("kel ith | blank", "blank | blank");
+
+  it("grows until it cracks, and goes dark", () => {
+    const { game, events } = alone();
+    const [stone] = game.state.row;
+    beats(game, 60);
+    expect(stone!.swell).toBeGreaterThan(1.7);
+    expect(stone!.strain).toBeGreaterThan(0.2);
+    beats(game, 140);
+    expect(stone).toMatchObject({ cracked: true, awake: false, swell: 1, strain: 0 });
+    expect(stone!.phrase).toEqual(["kel", "ith"]);
+    expect(events.filter(({ type }) => type === "cracked")).toHaveLength(1);
+    expect(game.totalPerBeat).toBe(0);
+    expect(game.soundsIn(2)).toEqual([]);
+  });
+
+  it("comes back with everything it knew when it's mended", () => {
+    const { game } = alone();
+    const [stone] = game.state.row;
+    stone!.depth = 12;
+    beats(game, 200);
+    expect(stone!.cracked).toBe(true);
+    expect(game.carve(0, ["kel"])).toBeNull();
+    expect(game.handsFull).toBe(false);
+    const before = game.state.glimmer;
+    expect(game.mend(0)).toBe(true);
+    expect(before - game.state.glimmer).toBe(
+      Math.round(TUNING.deepenBase * TUNING.deepenGrowth ** 11 * TUNING.mendShare * 0.4),
+    );
+    expect(stone).toMatchObject({ cracked: false, awake: true, depth: 12 });
+    expect(game.mend(0)).toBe(false);
+  });
+
+  it("can be held at its brightest by polishing in time, but not by hammering at it", () => {
+    const inTime = alone().game;
+    for (let beat = 0; beat < 900; beat++) {
+      beats(inTime, 1);
+      inTime.polish();
+    }
+    expect(inTime.state.cracks).toBe(0);
+    expect(inTime.state.row[0]!.swell).toBe(12);
+
+    const hammered = alone().game;
+    for (let step = 0; step < 900 * 4; step++) {
+      hammered.update(hammered.beatMs / 4);
+      if (step % 4 !== 0) hammered.polish();
+    }
+    expect(hammered.state.cracks).toBeGreaterThan(0);
+  });
+
+  it("never cracks if it starts with hush", () => {
+    const { game } = scholarGame("mo kel ith | kel", "kel | kel");
+    beats(game, 2_000);
+    expect(game.state.cracks).toBe(0);
+    expect(game.state.row[0]!.swell).toBe(5);
+  });
+
+  it("starts over when it's given new marks", () => {
+    const { game } = alone();
+    beats(game, 60);
+    game.carve(0, ["ora", "kel", "ith"]);
+    expect(game.state.row[0]).toMatchObject({ swell: 1, strain: 0 });
+  });
+
+  it("settles by itself once nothing is straining it", () => {
+    const { game } = scholarGame("kel | na mo", "blank | blank");
+    beats(game, 60);
+    const [stone] = game.state.row;
+    expect(stone!.strain).toBeGreaterThan(0.1);
+    game.carve(1, ["kel"]);
+    beats(game, 200);
+    expect(stone!.strain).toBe(0);
+  });
+
+  it("can crack while the player is away, unless something is sitting up with it", () => {
+    const hours = 3_600_000;
+    const { game: careless } = scholarGame("kel ith | sul", "kel | kel");
+    careless.update(hours);
+    expect(careless.state.row[0]!.cracked).toBe(true);
+    expect(careless.state.lines).toContain("one of them cracked, with nobody there to calm it.");
+
+    const { game: careful } = scholarGame("kel ith | mo sul", "kel | sul");
+    careful.update(hours);
+    expect(careful.state.cracks).toBe(0);
+    expect(careful.state.row[0]!.awake).toBe(true);
+  });
+
+  it("gets a warning written about it after three cracks", () => {
+    const { game } = alone();
+    for (let crack = 0; crack < 3; crack++) {
+      beats(game, 200);
+      game.mend(0);
+    }
+    expect(game.state.notes.map(({ text }) => text)).toContain(
+      '"again self" just cracked. that\'s three stones now. be careful.',
+    );
+  });
+});
+
+describe("the Scholar", () => {
+  const scholar = (change: (state: ReturnType<typeof newGame>) => void = () => {}) => {
+    const state = { ...newGame(), keeper: 3 };
+    state.known = ["kel", "ora", "vin", "sul", "lir", "na", "you", "small"];
+    state.spells = ["kel", "ora kel"];
+    change(state);
+    return new Game(state, () => 0.99);
+  };
+
+  it("polishes at half the pace", () => {
+    const game = scholar();
+    polish(game, 10);
+    expect(game.state.glimmer).toBe(5);
+  });
+
+  it("tries things for half the price, but only once", () => {
+    const { game } = scholarGame("kel | kel", "kel | kel");
+    expect(game.carveCost(["ora", "kel"])).toBe(90);
+    game.carve(0, ["ora", "kel"]);
+    expect(game.carveCost(["ora", "kel"])).toBe(180);
+  });
+
+  it("can only fit a third mark on a stone after finding the needle", () => {
+    const { game } = scholarGame("kel | kel", "kel | kel");
+    const marks = KEEPERS[2]!.finds.findIndex((find) => find.marks);
+    game.state.finds = marks;
+    expect(game.phraseLength).toBe(2);
+    expect(game.carve(0, ["ora", "ora", "kel"])).toBeNull();
+    game.state.finds = marks + 1;
+    expect(game.carve(0, ["ora", "ora", "kel"])).toBe("carved");
+  });
+
+  it("reads what the player wrote in an earlier life", () => {
+    const game = scholar((state) => {
+      state.margins = { 1: "Mind the  frog\n", 2: "  " };
+      state.seen = { greeted: 0, traced: 0, outside: 0 };
+    });
+    beats(game, 26);
+    expect(game.state.lines).toContain(
+      'there\'s a note in the margin, from the finder: "mind the frog"',
+    );
+  });
+
+  it("finds the margins empty if there's nothing in them", () => {
+    const game = scholar((state) => {
+      state.seen = { greeted: 0, traced: 0, outside: 0 };
+    });
+    beats(game, 26);
+    expect(game.state.lines).toContain("the margins are all empty. you'd have written something.");
+  });
+
+  it.each([
+    [0, /waving/],
+    [2, /counts them/],
+    [undefined, /somebody else's voice/],
+  ])("meets a star that remembers what the Child told it: %s", (answer, line) => {
+    const { game } = scholarGame("kel | kel", "kel | kel");
+    if (answer !== undefined) game.state.answers["who"] = answer;
+    Object.assign(game.state.seen, { lent: 0, "last-mark": 0, "recalls-warm": 0 });
+    beats(game, 61);
+    expect(game.state.lines.filter((said) => typeof said === "string").join(" ")).toMatch(line);
+    expect(game.state.log.at(-1)!.runes).toEqual(["small", "one", "ael"]);
+  });
+
+  it("gets an answer when it's their turn to ask", () => {
+    const { game } = scholarGame("kel | kel", "kel | kel");
+    game.state.question = "turn";
+    game.answer(2);
+    expect(game.state.log.at(-1)!.runes).toEqual(["small", "one", "book", "ael"]);
+    expect(game.state.answers).toEqual({ turn: 2 });
+  });
+
+  it("can stamp the last thing that worked, but not the last thing that didn't", () => {
+    const { game } = scholarGame("kel | kel", "kel | kel");
+    expect(game.stamp).toBeNull();
+    game.carve(0, ["ora", "kel"]);
+    game.carve(1, ["ora", "ora"]);
+    expect(game.stamp).toEqual(["ora", "kel"]);
+    game.state.finds = 3;
+    expect(game.stamp).toBeNull();
+  });
+
+  it("goes over every stone at once with the roller", () => {
+    const { game } = scholarGame("kel | kel", "kel | blank");
+    const cost = game.costOfAll(game.allAwake);
+    const before = game.state.glimmer;
+    expect(game.deepenEverything()).toBe(true);
+    expect(before - game.state.glimmer).toBe(cost);
+    expect(game.state.row.map(({ depth }) => depth)).toEqual([2, 2, 2, 1]);
+  });
+
+  it("has a map that grows to five by five, and no further", () => {
+    const line = "ora lir | kel | kel | kel | kel";
+    const { game } = scholarGame(line, line, line, line);
+    while (game.state.reached === 0) beats(game, 1);
+    expect(game.state.lattice).toMatchObject({ columns: 5, rows: 5 });
+  });
+});
+
 describe("the whole game so far", () => {
   // The bot finishes in a few seconds at most, so every kind of player gets to try.
   it.each(Object.entries(STYLES))(
@@ -517,7 +736,7 @@ describe("the whole game so far", () => {
         expect(bot.playUntil((other) => other.has("call"), 3 * 3_600_000)).toBe(true);
         const minutes = game.state.playedMs / 60_000;
         expect(minutes).toBeGreaterThan(20);
-        expect(minutes).toBeLessThan(75);
+        expect(minutes).toBeLessThan(110);
 
         expect(bot.playUntil((other) => other.canSing, 1_200_000)).toBe(true);
         expect(game.state.known).toEqual(expect.arrayContaining([...new Set(keeper.verse.melody)]));
@@ -527,9 +746,14 @@ describe("the whole game so far", () => {
       }
       expect(game.state.chapter).toBe("waiting");
       expect(game.state.sky).toHaveLength(KEEPERS.length);
-      expect(game.state.lines.at(-1)).toEqual(["small", "?"]);
+      expect(game.state.lines.at(-1)).toEqual(["warm", "?"]);
       // The very first message, from the Finder's life, can be read by the end of the Child's.
       expect(game.state.known).toEqual(expect.arrayContaining(["that", "tickle"]));
+      // The Scholar's whole story gets told, except for the one mark that nobody writes down.
+      const { story } = KEEPERS[2]!;
+      const told = story.filter(({ teaches }) => teaches).map(({ teaches }) => teaches);
+      expect(game.state.known).toEqual(expect.arrayContaining(told));
+      expect(game.state.known).not.toContain("ael");
     },
     20_000,
   );

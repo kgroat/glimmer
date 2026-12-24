@@ -1,7 +1,8 @@
-import { CHORD_HINTS, type ChordId, CHORDS } from "../content/chords.ts";
-import { ARRIVALS, BRIGHTNESS, KEEPERS } from "../content/keepers/index.ts";
+import { type Chord, chordHints, type ChordId, CHORDS } from "../content/chords.ts";
+import { HINTS, runesOf, spellOf } from "../content/grammar.ts";
+import { ARRIVALS, BRIGHTNESS, KEEPER_NAMES, KEEPERS } from "../content/keepers/index.ts";
 import type { Find, Keeper, Question } from "../content/keepers/types.ts";
-import { ARRIVING_STONES, LEARNING, LINES } from "../content/lines.ts";
+import { LEARNING, LINES } from "../content/lines.ts";
 import {
   type Message,
   MESSAGES,
@@ -10,11 +11,23 @@ import {
   TRY_LINES,
 } from "../content/messages.ts";
 import { phraseKey, readAloud, type RuneId, RUNES } from "../content/runes.ts";
-import { FIZZLE_FALLBACK, FIZZLES, MAX_PHRASE, SPELLS } from "../content/spells.ts";
+import { fizzleLine, PHRASE_LENGTH, type Spell } from "../content/spells.ts";
 import { TUNING } from "../content/tuning.ts";
 import { type Board, boardOf, columnOf } from "./board.ts";
 import { formatNumber } from "./format.ts";
-import { chordOf, lightPerBeat, skyHarmony, skyStrength, spellOf, sumOf } from "./light.ts";
+import {
+  chordOf,
+  isClashing,
+  lightPerBeat,
+  skyCalm,
+  skyHarmony,
+  skyStrength,
+  steadyLight,
+  type Strength,
+  sumOf,
+  type Tension,
+  tensionOf,
+} from "./light.ts";
 import {
   type Constellation,
   type Crystal,
@@ -39,25 +52,45 @@ export type GameEvent =
   | { type: "echoed"; id: number }
   | { type: "learned"; rune: RuneId }
   | { type: "found" }
+  | { type: "cracked"; id: number }
+  | { type: "mended"; id: number }
   | { type: "chord"; chord: ChordId }
   | { type: "released"; glimmer: number }
   | { type: "sung"; board: Board; path: readonly number[]; constellation: Constellation };
 
 const LINES_KEPT = 30;
+/** A hint nobody has taken by now is left alone. It's still in the back of the notebook. */
+const HINTS_REPEATED = 3;
+/** About as many as the page has room for. */
+const LINES_SEEN = 5;
 
-/** What the board does every beat. */
+/** How long a line from the margins can be before it's cut short. */
+const MARGIN_LENGTH = 90;
+
+/** What the board does every beat, before counting how much any stone has grown. */
 interface Glow {
   readonly board: Board;
-  /** Light for each place. */
+  /** For each place. */
   readonly light: readonly number[];
-  /** Share of all of it that's kept. */
-  readonly keep: number;
-  readonly reach: number;
+  readonly spells: readonly (Spell | undefined)[];
+  readonly tension: readonly Tension[];
+  /** Only the stones that keep or reach, and how much each one does. */
+  readonly keep: readonly Part[];
+  readonly reach: readonly Part[];
+  /** Whether anything on the board can grow or strain at all. */
+  readonly restless: boolean;
 }
 
-/** As far as the lattice reaches before the later verses. */
-const MOST_COLUMNS = 5;
-const MOST_ROWS = 4;
+interface Part {
+  readonly crystal: Crystal;
+  readonly amount: number;
+}
+
+/** A stone about to sound, and how close it is to cracking. */
+export interface Voice {
+  readonly notes: readonly number[];
+  readonly strain: number;
+}
 
 /**
  * The rules. It knows nothing about the page or the clock on the wall: time only passes when
@@ -69,6 +102,8 @@ export class Game {
   readonly #random: () => number;
   /** Kept from one beat to the next, so hours away don't take minutes to work out. */
   #glow: Glow | null = null;
+  /** True while catching up on time the player wasn't there for. */
+  #alone = false;
 
   constructor(state: GameState, random: () => number = Math.random) {
     this.state = state;
@@ -106,32 +141,48 @@ export class Game {
       this.#advance(elapsedMs);
       return;
     }
-    const before = this.state.gathered;
+    const { gathered: before, cracks } = this.state;
     const { awakeMs } = this;
+    this.#alone = true;
     this.#advance(Math.min(elapsedMs, awakeMs));
+    this.#alone = false;
     const gathered = this.state.gathered - before;
     if (gathered < 1) return;
     this.#tell(LINES.away(formatNumber(gathered)));
+    if (this.state.cracks > cracks) this.#tell(LINES.crackedAway(this.state.cracks - cracks));
     if (elapsedMs > awakeMs) this.#tell(LINES.asleep);
   }
 
   /** How long the stones stay awake with nobody there. */
   get awakeMs(): number {
-    const minutes = sumOf(this.board, (spell) => spell.awake);
+    const minutes = this.state.row.reduce(
+      (sum, crystal) => sum + ((crystal.awake && spellOf(crystal.phrase)?.awake) || 0),
+      0,
+    );
     return Math.min(TUNING.awayMostMs, TUNING.awayCapMs + minutes * 60_000);
   }
 
-  /** Light each place on the board gathers every beat. */
-  get lightPerBeat(): number[] {
+  get #strength(): Strength {
     const { sky } = this.state;
-    return lightPerBeat(this.board, {
+    return {
       kel: skyStrength(sky),
       all: this.#found((find) => find.light).reduce((product, light) => product * light, 1),
       harmony: this.#found((find) => find.harmony).reduce(
         (sum, harmony) => sum + harmony,
         skyHarmony(sky),
       ),
-    });
+    };
+  }
+
+  /** Light each place on the board gathers every beat. */
+  get lightPerBeat(): number[] {
+    return lightPerBeat(this.board, this.#strength);
+  }
+
+  /** What's pulling at the stone in each place, and what's calming it. */
+  get tension(): Tension[] {
+    const ease = this.#found((find) => find.strain).reduce((product, by) => product * by, 1);
+    return tensionOf(this.board, ease * skyCalm(this.state.sky));
   }
 
   get totalPerBeat(): number {
@@ -143,16 +194,19 @@ export class Game {
   }
 
   /**
-   * What will sound this many beats from now, so it can be scheduled before it happens: the phrase
-   * of every stone the pulse is about to pass.
+   * What will sound this many beats from now, so it can be scheduled before it happens: every stone
+   * the pulse is about to pass.
    */
-  soundsIn(beats: number): (readonly RuneId[])[] {
+  soundsIn(beats: number): Voice[] {
     const { state, board } = this;
     const beat = state.beats + beats;
     if (this.#isDark(beat)) return [];
     return columnOf(board, (state.pulse + beats) % board.columns)
       .filter((crystal) => crystal.awake && crystal.restUntil <= beat)
-      .map((crystal) => crystal.phrase);
+      .map(({ phrase, strain }) => ({
+        notes: spellOf(phrase)?.tune ?? phrase.flatMap((rune) => RUNES[rune].notes),
+        strain,
+      }));
   }
 
   /** The star getting carried away. Too much light for a moment, and then none. */
@@ -210,35 +264,113 @@ export class Game {
   #shine(): void {
     const { state } = this;
     this.#glow ??= this.#measure();
-    const { board, light: lights, keep, reach } = this.#glow;
+    const { board, light: lights, spells, tension, keep, reach, restless } = this.#glow;
     const surge = this.#surge;
     let total = 0;
     for (const [place, light] of lights.entries()) {
       const crystal = board.places[place];
-      if (crystal) crystal.charge += light * surge;
-      total += light * surge;
+      if (!crystal || light === 0) continue;
+      const gathered = light * crystal.swell * surge;
+      crystal.charge += gathered;
+      total += gathered;
     }
 
     const most = total * TUNING.keptBeats;
-    if (state.kept < most) state.kept = Math.min(most, state.kept + total * keep);
+    if (state.kept < most) state.kept = Math.min(most, state.kept + total * grown(keep));
 
     state.pulse = (state.pulse + 1) % board.columns;
     const column = columnOf(board, state.pulse);
     if (!this.dark) {
-      if (board.rows > 1) this.#hearChord(column);
+      if (board.rows > 1) this.#listen(column);
       for (const crystal of column) this.#fire(crystal, column);
     }
-    this.#reachOut(reach);
+    this.#reachOut(grown(reach));
+    if (restless) this.#strain(board, spells, tension);
+  }
+
+  /** Stones that feed themselves grow a little, and every stone gets nearer to cracking, or further. */
+  #strain(board: Board, spells: readonly (Spell | undefined)[], tension: readonly Tension[]): void {
+    const guarded = this.#alone && spells.some((spell) => spell?.guard);
+    for (const [place, crystal] of board.places.entries()) {
+      if (!crystal?.awake) continue;
+      const swell = spells[place]?.swell;
+      if (swell && crystal.swell < swell.most) {
+        crystal.swell = Math.min(swell.most, crystal.swell * (1 + swell.rate));
+      }
+      const { strain, calm } = tension[place]!;
+      const pull = strain * (1 + (crystal.swell - 1) * TUNING.strainPerSwell);
+      const change = pull - calm - (strain === 0 ? TUNING.strainRelax : 0);
+      crystal.strain = Math.max(0, crystal.strain + change);
+      if (guarded) crystal.strain = Math.min(0.95, crystal.strain);
+      if (crystal.strain >= 0.5 && !this.#alone && !this.has("trembling")) {
+        this.#flag("trembling");
+        this.#tell(LINES.trembling);
+      }
+      if (crystal.strain >= 1) this.#crack(crystal);
+    }
+  }
+
+  /** Too much. All the light in it leaks out, and it's dark until it's mended. */
+  #crack(crystal: Crystal): void {
+    const { state } = this;
+    Object.assign(crystal, { cracked: true, awake: false, charge: 0, swell: 1, strain: 0 });
+    this.#glow = null;
+    state.cracks++;
+    if (!this.has("cracked")) {
+      this.#tell(this.keeper?.words.cracked ?? LINES.cracked);
+    } else if (!this.#alone && !this.#justSaid(LINES.cracked, LINES_SEEN)) {
+      this.#tell(LINES.cracked);
+    }
+    this.#flag("cracked");
+    if (state.cracks === TUNING.cracksToNote) {
+      this.#note(
+        `"${readAloud(crystal.phrase)}" just cracked. that's three stones now. be careful.`,
+      );
+    }
+    this.#emit({ type: "cracked", id: crystal.id });
+  }
+
+  mendCost(crystal: Crystal): number {
+    const discount = this.#found((find) => find.mendCost).at(-1) ?? 1;
+    const deeper = TUNING.deepenBase * TUNING.deepenGrowth ** (crystal.depth - 1);
+    return Math.round(deeper * TUNING.mendShare * discount);
+  }
+
+  mend(id: number): boolean {
+    const crystal = this.#crystal(id);
+    if (!crystal?.cracked || !this.#spend(this.mendCost(crystal))) return false;
+    Object.assign(crystal, { cracked: false, awake: true, restUntil: 0 });
+    this.#glow = null;
+    if (!this.#justSaid(LINES.mended, LINES_SEEN)) this.#tell(LINES.mended);
+    this.#flag("mended");
+    this.#emit({ type: "mended", id });
+    return true;
   }
 
   /** Everything about the board that stays the same from beat to beat, until something changes. */
   #measure(): Glow {
-    const { board } = this;
+    const { board, tension } = this;
+    const spells = board.places.map((crystal) =>
+      crystal?.awake ? spellOf(crystal.phrase) : undefined,
+    );
+    const partsOf = (read: (spell: Spell) => number | undefined, perDepth: number): Part[] =>
+      board.places.flatMap((crystal, place) => {
+        const amount = spells[place] && read(spells[place]);
+        return crystal && amount
+          ? [{ crystal, amount: amount * (1 + (crystal.depth - 1) * perDepth) }]
+          : [];
+      });
     return {
       board,
-      light: this.lightPerBeat,
-      keep: sumOf(board, (spell) => spell.keep, TUNING.keepPerDepth),
-      reach: sumOf(board, (spell) => spell.reach, TUNING.reachPerDepth),
+      light: steadyLight(board, this.#strength),
+      spells,
+      tension,
+      keep: partsOf((spell) => spell.keep, TUNING.keepPerDepth),
+      reach: partsOf((spell) => spell.reach, TUNING.reachPerDepth),
+      restless:
+        spells.some((spell) => spell?.swell) ||
+        tension.some(({ strain }) => strain > 0) ||
+        board.places.some((crystal) => crystal && crystal.strain > 0),
     };
   }
 
@@ -269,8 +401,12 @@ export class Game {
     this.#emit({ type: "fired", id: crystal.id, burst: true });
   }
 
-  #hearChord(column: readonly Crystal[]): void {
+  #listen(column: readonly Crystal[]): void {
     const { chords } = this.state;
+    if (!this.has("clash") && isClashing(column)) {
+      this.#flag("clash");
+      this.#tell(LINES.clash);
+    }
     const chord = chordOf(column);
     if (!chord || chords.includes(chord)) return;
     chords.push(chord);
@@ -281,7 +417,8 @@ export class Game {
   /** The lattice reaches for more: a stone if there's room for one, or else more room. */
   #reachOut(amount: number): void {
     const { state } = this;
-    if (!state.lattice || amount === 0) return;
+    const reach = this.keeper?.place.reach;
+    if (!state.lattice || !reach || amount === 0) return;
     state.reach += amount;
     if (state.reach < this.reachNeeded) return;
     state.reach -= this.reachNeeded;
@@ -290,19 +427,19 @@ export class Game {
     const { lattice } = state;
     if (lattice.cells.includes(null)) {
       const shapes = ["spire", "shard", "stone"] as const;
-      this.#tell(ARRIVING_STONES[state.reached % ARRIVING_STONES.length]!);
+      this.#tell(reach.arriving[state.reached % reach.arriving.length]!);
       this.#addCrystal({
         shape: shapes[state.reached % shapes.length]!,
         // It picks up a little of what the stones already here have learned.
         depth: Math.max(1, Math.floor(Math.min(...state.row.map(({ depth }) => depth)) / 2)),
       });
-    } else if (lattice.columns < MOST_COLUMNS || lattice.rows < MOST_ROWS) {
-      const wider = lattice.columns <= lattice.rows && lattice.columns < MOST_COLUMNS;
+    } else if (lattice.columns < reach.most.columns || lattice.rows < reach.most.rows) {
+      const wider = lattice.columns <= lattice.rows && lattice.columns < reach.most.columns;
       state.lattice = resize(lattice, wider ? 1 : 0, wider ? 0 : 1);
-      this.#tell(LINES.grown);
+      this.#tell(reach.grown);
     } else {
       this.#gather(this.totalPerBeat * TUNING.reachGift);
-      this.#tell(LINES.reachedNothing);
+      if (!this.#justSaid(reach.nothing)) this.#tell(reach.nothing);
     }
     this.#emit({ type: "found" });
   }
@@ -316,14 +453,15 @@ export class Game {
   }
 
   /** The player works out what a rune means by watching it work. */
-  #study(watched = 1): void {
+  #study(beats = 1): void {
     const { state } = this;
+    const watched = beats * this.#quirk.study;
     const atWork = new Set(state.row.flatMap((crystal) => (crystal.awake ? crystal.phrase : [])));
     for (const rune of atWork) {
       if (state.known.includes(rune)) continue;
-      const beats = (state.study[rune] ?? 0) + watched;
-      state.study[rune] = beats;
-      if (beats >= (TUNING.studyBeats[rune] ?? 0)) this.#learn(rune);
+      const studied = (state.study[rune] ?? 0) + watched;
+      state.study[rune] = studied;
+      if (studied >= (TUNING.studyBeats[rune] ?? 0)) this.#learn(rune);
     }
   }
 
@@ -385,7 +523,28 @@ export class Game {
     this.#tell(answer.line);
     for (const rune of question.teaches ?? []) this.#teach(rune);
     if (question.meaning) this.#tell(question.meaning);
+    if (answer.says) this.#speak({ runes: answer.says, line: "" });
     this.#flag(`answered:${id}`);
+  }
+
+  /** The star thinks of something an earlier Keeper told it. */
+  #recall(id: string): void {
+    const memory = this.keeper?.memories?.[id];
+    if (!memory) return;
+    const line = memory.lines[this.state.answers[id] ?? -1] ?? memory.unanswered;
+    this.#speak({ runes: memory.runes, line });
+  }
+
+  /** Reads out the last thing the player wrote for whoever came next. */
+  #readMargins(): void {
+    const { margins, keeper } = this.state;
+    for (let writer = keeper - 1; writer > 0; writer--) {
+      const text = (margins[writer] ?? "").replaceAll(/\s+/g, " ").trim();
+      if (!text) continue;
+      const short = text.length > MARGIN_LENGTH ? `${text.slice(0, MARGIN_LENGTH)}...` : text;
+      return this.#tell(LINES.margin(KEEPER_NAMES[writer - 1]!, short.toLowerCase()));
+    }
+    this.#tell(LINES.noMargin);
   }
 
   /** Story runes aren't worked out by watching. They come clear when the story says so. */
@@ -430,25 +589,30 @@ export class Game {
 
     const readable = (phrase: readonly RuneId[]) =>
       phrase.every((rune) => state.known.includes(rune));
-    const hints = Object.keys(SPELLS)
-      .filter((key) => !state.spells.includes(key))
-      .map((key) => key.split(" ") as RuneId[])
-      .filter(readable);
+    const hints = HINTS.filter((key) => !state.spells.includes(key))
+      .map(runesOf)
+      .filter((phrase) => phrase.length <= this.phraseLength && readable(phrase));
     const chords = (Object.keys(CHORDS) as ChordId[])
-      .filter((chord) => state.lattice && !state.chords.includes(chord))
-      .map((chord): readonly RuneId[] => CHORDS[chord].runes)
+      .filter((id) => state.lattice && !state.chords.includes(id))
+      .map((id): Chord => CHORDS[id])
+      .filter(({ stones = 0 }) => (state.lattice?.rows ?? 0) >= stones)
+      .map(({ runes }) => runes)
       .filter(readable);
-    state.tries++;
-    if (state.tries % 2 === 0 || hints.length + chords.length === 0) {
-      const mistakes = MISTAKES.filter(readable);
-      const said = new Set(state.log.map((entry) => entry.runes.join(" ")));
-      const fresh = mistakes.filter((runes) => !said.has(runes.join(" ")));
-      const runes = this.#pick(fresh.length > 0 ? fresh : mistakes);
-      if (runes) this.#speak({ runes, line: this.#pick(TRY_LINES) ?? "" });
-      return;
+    const said = new Map<string, number>();
+    for (const { runes } of state.log) {
+      said.set(runes.join(" "), (said.get(runes.join(" ")) ?? 0) + 1);
     }
-    const runes = this.#pick([...hints, ...chords])!;
-    const lines = runes.length > MAX_PHRASE ? CHORD_HINTS : TRY_LINES;
+    const timesSaid = (runes: readonly RuneId[]) => said.get(runes.join(" ")) ?? 0;
+    const leastSaid = (phrases: readonly (readonly RuneId[])[]) => {
+      const least = Math.min(...phrases.map(timesSaid));
+      return this.#pick(phrases.filter((runes) => timesSaid(runes) === least));
+    };
+    state.tries++;
+    const untaken = [...hints, ...chords].filter((runes) => timesSaid(runes) < HINTS_REPEATED);
+    const hint = state.tries % 2 === 1 ? leastSaid(untaken) : undefined;
+    const runes = hint ?? leastSaid(MISTAKES.filter(readable));
+    if (!runes) return;
+    const lines = hint && chords.includes(hint) ? chordHints(hint) : TRY_LINES;
     this.#speak({ runes, line: this.#pick(lines) ?? "" });
   }
 
@@ -467,6 +631,8 @@ export class Game {
       if (beat.line) this.#tell(beat.line);
       if (beat.says) this.#say(beat.says);
       if (beat.asks) this.#ask(beat.asks);
+      if (beat.recalls) this.#recall(beat.recalls);
+      if (beat.margins) this.#readMargins();
       if (beat.teaches) this.#teach(beat.teaches);
       if (beat.shows) this.#tell(beat.shows);
       if (beat.surge) state.surgeFrom = state.beats;
@@ -501,7 +667,7 @@ export class Game {
       this.keeper !== undefined &&
       state.finds >= this.keeper.finds.length &&
       this.keeper.verse.melody.every((rune) => state.known.includes(rune)) &&
-      state.row.every((crystal) => crystal.awake)
+      state.row.every((crystal) => crystal.awake || crystal.cracked)
     );
   }
 
@@ -510,7 +676,7 @@ export class Game {
   get polishPower(): number {
     const flat = this.#found((find) => find.polish).at(-1) ?? 1;
     const share = this.#found((find) => find.polishShare).at(-1) ?? 0;
-    return flat + Math.floor(share * this.totalPerBeat);
+    return (flat + Math.floor(share * this.totalPerBeat)) * this.#quirk.polish;
   }
 
   get #quirk() {
@@ -541,6 +707,9 @@ export class Game {
         // A copy that was waiting for a blank stone doesn't wait for the player to use it first.
         this.#echo();
       }
+    }
+    if (crystal.strain > 0) {
+      crystal.strain = Math.max(0, crystal.strain - strokes * TUNING.polishCalm);
     }
     this.#story();
   }
@@ -600,7 +769,7 @@ export class Game {
   }
 
   traceCost(crystal: Crystal): number {
-    return crystal.id === STONE_ID ? TUNING.firstTrace : crystal.trace;
+    return crystal.id === STONE_ID ? (this.keeper?.firstTrace ?? 0) : crystal.trace;
   }
 
   trace(id: number): boolean {
@@ -617,8 +786,21 @@ export class Game {
     return true;
   }
 
+  /** How many marks fit on one stone. */
+  get phraseLength(): number {
+    return this.#found((find) => find.marks).at(-1) ?? PHRASE_LENGTH;
+  }
+
+  /** Whether this Keeper gets the first try of this phrase for less. */
+  isTrial(phrase: readonly RuneId[]): boolean {
+    const key = phraseKey(phrase);
+    const { spells, fizzles } = this.state;
+    return this.#quirk.trial < 1 && !spells.includes(key) && !fizzles.includes(key);
+  }
+
   carveCost(phrase: readonly RuneId[]): number {
-    return phrase.reduce((sum, rune) => sum + RUNES[rune].cost, 0);
+    const cost = phrase.reduce((sum, rune) => sum + RUNES[rune].cost, 0);
+    return this.isTrial(phrase) ? Math.ceil(cost * this.#quirk.trial) : cost;
   }
 
   /** What stands in the way of carving this phrase here, or `null` if nothing does. */
@@ -626,10 +808,10 @@ export class Game {
     crystal: Crystal,
     phrase: readonly RuneId[],
   ): "empty" | "same" | "dull" | "unread" | "cost" | null {
-    if (crystal.grime > 0 || isDormant(crystal)) return "dull";
+    if (crystal.grime > 0 || crystal.cracked || isDormant(crystal)) return "dull";
     // Some marks are only ever found once. Carving over one too soon would lose it for good.
     if (!crystal.phrase.every((rune) => this.state.known.includes(rune))) return "unread";
-    if (phrase.length === 0 || phrase.length > MAX_PHRASE) return "empty";
+    if (phrase.length === 0 || phrase.length > this.phraseLength) return "empty";
     if (phraseKey(crystal.phrase) === phraseKey(phrase)) return "same";
     if (this.state.glimmer < this.carveCost(phrase)) return "cost";
     return null;
@@ -650,15 +832,21 @@ export class Game {
         state.fizzles.push(key);
         this.#note(`"${readAloud(phrase)}" does nothing. half the light came back.`);
       }
-      this.#tell(FIZZLES[key] ?? FIZZLE_FALLBACK);
+      this.#tell(fizzleLine(key));
       this.#emit({ type: "fizzled", id });
       return "fizzled";
     }
 
     const wasBlank = crystal.phrase.length === 0;
-    crystal.phrase = [...phrase];
-    crystal.awake = true;
-    crystal.restUntil = 0;
+    // New marks start over. Whatever it had grown into, or was straining at, is gone.
+    Object.assign(crystal, {
+      phrase: [...phrase],
+      awake: true,
+      restUntil: 0,
+      swell: 1,
+      strain: 0,
+    });
+    state.carving = [...phrase];
     if (!this.has("carved") && this.keeper) this.#tell(this.keeper.words.carved);
     this.#flag("carved");
     this.#discover(phrase);
@@ -684,7 +872,7 @@ export class Game {
       if (copy) {
         copy.depth++;
         // It happens often, and only needs saying now and then.
-        if (!this.state.lines.includes(LINES.echoDeepen)) this.#tell(LINES.echoDeepen);
+        if (!this.#justSaid(LINES.echoDeepen)) this.#tell(LINES.echoDeepen);
         this.#emit({ type: "echoed", id: copy.id });
       }
     }
@@ -697,6 +885,17 @@ export class Game {
     return this.state.lattice !== null && this.#found((find) => find.comb).length > 0;
   }
 
+  /** Whether the player can go over every stone at once. */
+  get hasRoller(): boolean {
+    return this.hasComb && this.#found((find) => find.comb).includes("all");
+  }
+
+  /** What the stamp would carve, if there is one and it has anything to say. */
+  get stamp(): readonly RuneId[] | null {
+    const { carving } = this.state;
+    return carving.length > 0 && this.#found((find) => find.stamp).length > 0 ? carving : null;
+  }
+
   /** The awake stones in the same column as this one. */
   columnWith(crystal: Crystal): Crystal[] {
     const { board } = this;
@@ -704,15 +903,28 @@ export class Game {
     return columnOf(board, place % board.columns).filter(({ awake }) => awake);
   }
 
-  columnCost(crystal: Crystal): number {
-    return this.columnWith(crystal).reduce((sum, other) => sum + this.deepenCost(other), 0);
+  /** Every stone that's awake. */
+  get allAwake(): Crystal[] {
+    return this.state.row.filter(({ awake }) => awake);
+  }
+
+  costOfAll(crystals: readonly Crystal[]): number {
+    return crystals.reduce((sum, crystal) => sum + this.deepenCost(crystal), 0);
   }
 
   deepenColumn(id: number): boolean {
     const crystal = this.#crystal(id);
-    if (!crystal || !this.hasComb || this.state.glimmer < this.columnCost(crystal)) return false;
+    return !!crystal && this.hasComb && this.#deepenAll(this.columnWith(crystal));
+  }
+
+  deepenEverything(): boolean {
+    return this.hasRoller && this.#deepenAll(this.allAwake);
+  }
+
+  #deepenAll(crystals: readonly Crystal[]): boolean {
+    if (this.state.glimmer < this.costOfAll(crystals)) return false;
     // The star might deepen one of them partway through, so each one is only gone over if it can be.
-    return this.columnWith(crystal).filter((other) => this.deepen(other.id)).length > 0;
+    return crystals.filter((crystal) => this.deepen(crystal.id)).length > 0;
   }
 
   // --- finding stones ---------------------------------------------------------------------------
@@ -768,6 +980,9 @@ export class Game {
       depth: 1,
       charge: 0,
       restUntil: 0,
+      swell: 1,
+      strain: 0,
+      cracked: false,
       cleanLine: "",
       ...found,
     };
@@ -879,7 +1094,7 @@ export class Game {
 
   #discover(phrase: readonly RuneId[]): void {
     const key = phraseKey(phrase);
-    if (SPELLS[key] && !this.state.spells.includes(key)) this.state.spells.push(key);
+    if (spellOf(phrase) && !this.state.spells.includes(key)) this.state.spells.push(key);
   }
 
   #flag(flag: string): void {
@@ -890,6 +1105,11 @@ export class Game {
     if (line.length === 0) return;
     this.state.lines.push(line);
     this.state.lines.splice(0, this.state.lines.length - LINES_KEPT);
+  }
+
+  /** Things that happen often only need saying now and then. */
+  #justSaid(line: Line, within = LINES_KEPT): boolean {
+    return this.state.lines.slice(-within).includes(line);
   }
 
   /** Writes what this Keeper would write about something, if anything. */
@@ -916,7 +1136,11 @@ export const isBlank = (crystal: Crystal): boolean =>
 
 /** Clean, with marks nobody has traced yet. */
 export const isDormant = (crystal: Crystal): boolean =>
-  crystal.grime === 0 && crystal.phrase.length > 0 && !crystal.awake;
+  crystal.grime === 0 && crystal.phrase.length > 0 && !crystal.awake && !crystal.cracked;
+
+/** Adds up what some stones do, counting how much each one has grown. */
+const grown = (parts: readonly Part[]): number =>
+  parts.reduce((sum, { crystal, amount }) => sum + amount * crystal.swell, 0);
 
 function resize({ columns, rows, cells }: Lattice, addColumns: number, addRows: number): Lattice {
   const wide = columns + addColumns;

@@ -6,11 +6,8 @@ export const TUNING = {
   /** Length of a beat before anything speeds it up, in milliseconds. */
   beatMs: 1_000,
 
-  /** Glimmer to trace the first mark. */
-  firstTrace: 50,
-
   /** Beats a rune has to be at work before the player understands it. */
-  studyBeats: { kel: 60, ora: 30, vin: 45, sul: 30, lir: 30, na: 48 } as Readonly<
+  studyBeats: { kel: 60, ora: 30, vin: 45, sul: 30, lir: 30, na: 48, ith: 80, mo: 80 } as Readonly<
     Record<string, number>
   >,
 
@@ -56,6 +53,23 @@ export const TUNING = {
   surgeLight: 4,
   darkBeats: 6,
 
+  /** How much faster a stone strains the more it has grown. */
+  strainPerSwell: 0.12,
+  /** Two stones in one column that both feed themselves strain this many times as fast. */
+  clashStrain: 2,
+  /** Stones in a column that's in harmony strain this much more slowly. */
+  chordStrain: 0.5,
+  /** Strain that wears off by itself every beat, from a stone with nothing to strain it. */
+  strainRelax: 0.004,
+  /** Strain that one stroke of polish takes away. Polishing in time counts for many strokes. */
+  polishCalm: 0.002,
+  /** How much each extra depth adds to what a stone calms. */
+  calmPerDepth: 0.02,
+  /** What it costs to mend a stone, as a share of what its next depth would cost. */
+  mendShare: 0.6,
+  /** Cracks before the Keeper writes a warning in the notebook. */
+  cracksToNote: 3,
+
   /** Beats of quiet between finding everything and hearing the verse. */
   callDelayBeats: 20,
 
@@ -63,6 +77,8 @@ export const TUNING = {
   skyKelPerLevel: 0.25,
   /** Added to every harmony for each level of brightness of a verse that gives harmony. */
   skyHarmonyPerLevel: 0.1,
+  /** Taken off how fast stones strain for each level of brightness of a verse that gives calm. */
+  skyCalmPerLevel: 0.08,
 
   /** Gaps longer than this count as being away, rather than a sleepy browser tab. */
   awayAfterMs: 2 * 60_000,

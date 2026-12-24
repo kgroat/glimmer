@@ -45,6 +45,22 @@ const JUMPS: readonly Record<string, Done>[] = [
     "the call": seen("call"),
     "ready to sing": (game) => game.canSing,
   },
+  {
+    "the scholar": () => true,
+    archive: seen("outside"),
+    map: seen("lattice"),
+    needle: seen("needle"),
+    self: found("in that box, a stone"),
+    // Just before the first stone cracks.
+    straining: ({ state }) => state.row.some(({ strain }) => strain > 0.85),
+    cracked: ({ state }) => state.row.some(({ cracked }) => cracked),
+    hush: found("quiet please"),
+    "first one": seen("first"),
+    "your turn": seen("asks-turn"),
+    others: seen("others"),
+    "the call": seen("call"),
+    "ready to sing": (game) => game.canSing,
+  },
 ];
 
 /** Plays through every verse before this one, and then until `done`. */
